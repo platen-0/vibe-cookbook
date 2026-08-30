@@ -5693,9 +5693,9 @@ html[dir="rtl"] .public-intro-action svg {
   margin: 26px auto 8px;
   padding: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .library-switcher {
@@ -5740,7 +5740,8 @@ html[dir="rtl"] .public-intro-action svg {
 }
 
 .library-scope:focus-visible,
-.kitchen-picker select:focus-visible,
+.kitchen-filter-pill:focus-visible,
+.owner-filter-pill:focus-visible,
 .favorite-button:focus-visible,
 .account-icon-action:focus-visible,
 .account-text-action:focus-visible {
@@ -5748,33 +5749,82 @@ html[dir="rtl"] .public-intro-action svg {
   outline-offset: 2px;
 }
 
-.kitchen-picker {
-  min-width: 220px;
+.kitchen-filter {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 3px 14px 3px 4px;
-  border-radius: 17px;
-  background: var(--bg-secondary);
-  box-shadow: var(--shadow-control);
-  color: var(--text-light);
-  font: 600 0.76rem/1 var(--font-body);
+  justify-content: center;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--text-color) 8%, transparent);
 }
 
-.kitchen-picker select {
-  min-height: 42px;
-  flex: 1;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 14px;
+.kitchen-filter-label {
+  flex: 0 0 auto;
+  color: var(--text-light);
+  font: 700 0.69rem/1 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kitchen-filter-pills,
+.owner-filter-pills {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kitchen-filter-pill,
+.owner-filter-pill {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid color-mix(in srgb, var(--text-color) 10%, transparent);
+  border-radius: var(--radius-full);
   background: var(--card-bg);
-  color: var(--text-color);
-  font: 600 0.86rem/1 var(--font-body);
+  color: var(--text-secondary);
+  font: 600 0.8rem/1 var(--font-body);
+  white-space: nowrap;
   cursor: pointer;
-  box-shadow:
-    0 0 0 1px rgba(40, 36, 31, 0.04),
-    0 2px 9px rgba(40, 36, 31, 0.06);
+  box-shadow: 0 1px 2px rgba(40, 36, 31, 0.04);
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease, scale 180ms ease;
+}
+
+.kitchen-filter-pill:hover,
+.owner-filter-pill:hover {
+  color: var(--text-color);
+  border-color: color-mix(in srgb, var(--terracotta) 46%, transparent);
+}
+
+.kitchen-filter-pill:active,
+.owner-filter-pill:active {
+  scale: 0.96;
+}
+
+.kitchen-filter-pill.active {
+  color: var(--cream);
+  border-color: var(--espresso);
+  background: var(--espresso);
+}
+
+.kitchen-filter-dot,
+.owner-filter-mark {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--terracotta);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--terracotta) 12%, transparent);
+}
+
+.kitchen-filter-pill.active .kitchen-filter-dot {
+  background: var(--gold-light);
+  box-shadow: none;
 }
 
 /* Keep library, category and tag controls in one quiet visual field. */
@@ -5789,8 +5839,75 @@ html[dir="rtl"] .public-intro-action svg {
   width: min(100% - 48px, 1120px);
   margin-inline: auto;
   padding: 16px 0 24px;
+  display: grid;
+  gap: 18px;
   background: transparent;
   border-bottom: 0;
+}
+
+.owner-filter {
+  display: grid;
+  gap: 10px;
+}
+
+.owner-filter[hidden] {
+  display: none;
+}
+
+.owner-filter .tags-filter-label,
+.attribute-filter .tags-filter-label {
+  margin-bottom: 0;
+}
+
+.owner-filter-pills {
+  justify-content: flex-start;
+}
+
+.owner-filter-pill {
+  --owner-color: var(--terracotta);
+  background: color-mix(in srgb, var(--owner-color) 5%, var(--card-bg));
+}
+
+.owner-filter-pill:hover,
+.owner-filter-pill.active {
+  border-color: color-mix(in srgb, var(--owner-color) 68%, transparent);
+  color: color-mix(in srgb, var(--owner-color) 82%, var(--text-color));
+}
+
+.owner-filter-pill.active {
+  background: color-mix(in srgb, var(--owner-color) 15%, var(--card-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--owner-color) 10%, transparent);
+}
+
+.owner-filter-mark {
+  background: var(--owner-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--owner-color) 12%, transparent);
+}
+
+.owner-filter-all {
+  --owner-color: var(--espresso);
+}
+
+.owner-filter-all .owner-filter-mark {
+  display: none;
+}
+
+.owner-filter-count {
+  min-width: 20px;
+  padding: 3px 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: inherit;
+  font: 700 0.68rem/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.attribute-filter {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--text-color) 8%, transparent);
 }
 
 .tag-filter-pill.system-favorite {
@@ -6424,14 +6541,13 @@ html.dark-mode .favorite-button {
 }
 
 html.dark-mode .library-switcher,
-html.dark-mode .kitchen-picker {
+html.dark-mode .kitchen-filter-pill,
+html.dark-mode .owner-filter-pill {
   box-shadow: var(--shadow-control);
 }
 
-html.dark-mode .kitchen-picker select {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.07),
-    0 2px 9px rgba(0, 0, 0, 0.18);
+html.dark-mode .kitchen-filter-pill.active {
+  color: #fffaf2;
 }
 
 html.dark-mode .categories-nav {
@@ -6515,9 +6631,36 @@ html.dark-mode .editorial-check {
     font-size: 0.78rem;
   }
 
-  .kitchen-picker {
+  .kitchen-filter {
     width: 100%;
-    padding: 3px 10px 3px 4px;
+    display: grid;
+    justify-content: stretch;
+    gap: 9px;
+    padding-top: 10px;
+  }
+
+  .kitchen-filter-pills,
+  .owner-filter-pills {
+    max-width: 100%;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+    scroll-snap-type: inline proximity;
+    padding: 2px 2px 5px;
+  }
+
+  .kitchen-filter-pills::-webkit-scrollbar,
+  .owner-filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kitchen-filter-pill,
+  .owner-filter-pill {
+    flex: 0 0 auto;
+    min-height: 42px;
+    scroll-snap-align: start;
   }
 
   .categories-nav {
@@ -6527,6 +6670,11 @@ html.dark-mode .editorial-check {
   .tags-filter {
     width: calc(100% - 32px);
     padding: 12px 0 18px;
+    gap: 16px;
+  }
+
+  .attribute-filter {
+    padding-top: 14px;
   }
 
   .onboarding-modal.active {
@@ -6601,6 +6749,8 @@ html.dark-mode .editorial-check {
 @media (prefers-reduced-motion: reduce) {
   .public-intro-action,
   .library-scope,
+  .kitchen-filter-pill,
+  .owner-filter-pill,
   .favorite-button,
   .recipe-v2-action,
   .account-text-action,

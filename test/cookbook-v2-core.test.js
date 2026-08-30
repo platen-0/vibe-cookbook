@@ -97,6 +97,47 @@ test('favorites behave as a private system filter', () => {
   );
 });
 
+test('owner filters are inclusive within a multi-selection', () => {
+  const selectedOwners = new Set(['tal-uid', 'netta-uid']);
+  assert.equal(
+    Core.recipeMatchesOwnerSelection({ ownerUid: 'tal-uid' }, selectedOwners),
+    true
+  );
+  assert.equal(
+    Core.recipeMatchesOwnerSelection({ ownerUid: 'netta-uid' }, selectedOwners),
+    true
+  );
+  assert.equal(
+    Core.recipeMatchesOwnerSelection({ ownerUid: 'einav-uid' }, selectedOwners),
+    false
+  );
+  assert.equal(
+    Core.recipeMatchesOwnerSelection({ ownerUid: 'einav-uid' }, new Set()),
+    true
+  );
+});
+
+test('kitchen filters include home and shared kitchens without duplicating recipes', () => {
+  const recipe = {
+    ownerUid: 'tal-uid',
+    homeKitchenId: 'personal_tal-uid',
+    sharedKitchenIds: ['schreiber', 'friends']
+  };
+  assert.equal(
+    Core.recipeMatchesKitchenSelection(recipe, new Set(['friends', 'holiday'])),
+    true
+  );
+  assert.equal(
+    Core.recipeMatchesKitchenSelection(recipe, new Set(['personal_tal-uid'])),
+    true
+  );
+  assert.equal(
+    Core.recipeMatchesKitchenSelection(recipe, new Set(['unrelated'])),
+    false
+  );
+  assert.equal(Core.recipeMatchesKitchenSelection(recipe, new Set()), true);
+});
+
 test('legacy uploader tags bridge personal and shared views before UID migration', () => {
   const talRecipe = { id: 'tal-legacy', tags: ['tal', 'quick'] };
   const einavRecipe = { id: 'einav-legacy', tags: ['einav'] };

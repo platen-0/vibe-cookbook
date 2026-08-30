@@ -131,8 +131,9 @@ test('kitchen invitation acceptance never reads the private kitchen before joini
   assert.match(source, /CookbookV2Core\.chunkKitchenRecipeGrantIds\(recipeIds\)/);
 });
 
-test('Netta has a visible chef label that is auto-applied by username', () => {
+test('Netta has a dedicated owner label and compatibility chef metadata', () => {
   const source = readFileSync('app.js', 'utf8');
+  const html = readFileSync('index.html', 'utf8');
 
   assert.match(
     source,
@@ -145,4 +146,32 @@ test('Netta has a visible chef label that is auto-applied by username', () => {
   );
   assert.equal((source.match(/const personTag = getCurrentChefTag\(\);/g) || []).length, 3);
   assert.match(source, /const currentChefTag = getCurrentChefTag\(\);/);
+  assert.match(html, /id="owner-filter-pills"/);
+  assert.match(source, /function renderOwnerFilters\(\)/);
+  assert.match(source, /CHEF_TAG_IDS\.has\(tag\.id\)/);
+});
+
+test('owner and kitchen controls are accessible multi-select rails', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const source = readFileSync('app.js', 'utf8');
+  const core = readFileSync('cookbook-v2-core.js', 'utf8');
+
+  assert.doesNotMatch(html, /id="library-kitchen-select"/);
+  assert.match(html, /id="library-kitchen-pills"[\s\S]*?role="group"/);
+  assert.match(html, /id="owner-filter-pills"[\s\S]*?role="group"/);
+  assert.match(source, /let selectedLibraryKitchenIds = new Set\(\)/);
+  assert.match(source, /let selectedOwnerUids = new Set\(\)/);
+  assert.match(source, /selectedLibraryKitchenIds\.add\(kitchenId\)/);
+  assert.match(source, /selectedOwnerUids\.add\(ownerUid\)/);
+  assert.match(core, /recipeMatchesKitchenSelection/);
+  assert.match(core, /recipeMatchesOwnerSelection/);
+});
+
+test('chef tags stay stored but are not rendered as attribute filters', () => {
+  const source = readFileSync('app.js', 'utf8');
+
+  assert.match(source, /const ATTRIBUTE_TAGS = AVAILABLE_TAGS\.filter/);
+  assert.match(source, /importTagsSelector\.innerHTML = ATTRIBUTE_TAGS\.map/);
+  assert.match(source, /tagsEditor\.innerHTML = ATTRIBUTE_TAGS\.map/);
+  assert.match(source, /const recipeTags = \(recipe\.tags \|\| autoTagRecipe\(recipe\)\)[\s\S]*?CHEF_TAG_IDS\.has/);
 });

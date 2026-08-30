@@ -96,7 +96,8 @@
   let recipeLoadRequestId = 0;
   let recipeReloadTimer = null;
   let currentLibraryScope = 'all';
-  let selectedLibraryKitchenId = '';
+  let selectedLibraryKitchenIds = new Set();
+  let selectedOwnerUids = new Set();
   let favoritesFilterActive = false;
   let isEditingProfile = false;
   let appLanguage = 'he';
@@ -209,6 +210,8 @@
     { id: 'comfort-food', name: 'אוכל נוחות', icon: '🏠', color: '#f59e0b' },
     { id: 'special-occasion', name: 'לאירועים', icon: '🎉', color: '#a855f7' }
   ];
+  const CHEF_TAG_IDS = new Set(['tal', 'einav', 'netta']);
+  const ATTRIBUTE_TAGS = AVAILABLE_TAGS.filter(tag => !CHEF_TAG_IDS.has(tag.id));
 
   const ENGLISH_CATEGORY_NAMES = {
     breakfast: 'Breakfast',
@@ -263,9 +266,11 @@
       all: 'הכול',
       mine: 'המטבח שלי',
       shared: 'שותף איתי',
-      kitchen: 'מטבח',
+      kitchens: 'מטבחים',
       allKitchens: 'כל המטבחים',
-      filterTags: 'סינון לפי תגיות:',
+      allOwners: 'כולם',
+      ownerFilter: 'במטבח של:',
+      filterTags: 'תגיות נוספות:',
       favorites: 'מועדפים',
       addRecipe: 'הוסף מתכון',
       recipes: 'מתכונים',
@@ -297,9 +302,11 @@
       all: 'All',
       mine: 'My kitchen',
       shared: 'Shared with me',
-      kitchen: 'Kitchen',
+      kitchens: 'Kitchens',
       allKitchens: 'All kitchens',
-      filterTags: 'Filter by tags:',
+      allOwners: 'Everyone',
+      ownerFilter: 'From the kitchen of:',
+      filterTags: 'More tags:',
       favorites: 'Favorites',
       addRecipe: 'Add recipe',
       recipes: 'recipes',
@@ -436,7 +443,7 @@
   const googleSigninBtn = document.getElementById('google-signin-btn');
   const signoutBtn = document.getElementById('signout-btn');
   const libraryToolbar = document.getElementById('library-toolbar');
-  const libraryKitchenSelect = document.getElementById('library-kitchen-select');
+  const libraryKitchenPills = document.getElementById('library-kitchen-pills');
   const publicIntro = document.getElementById('public-intro');
   const publicIntroSignin = document.getElementById('public-intro-signin');
   const onboardingModal = document.getElementById('onboarding-modal');
@@ -509,11 +516,20 @@
           ownerUid: 'tal-preview',
           memberIds: ['tal-preview', 'einav-preview'],
           memberRoles: { 'tal-preview': 'owner', 'einav-preview': 'admin' }
+        },
+        {
+          id: 'friends-preview',
+          name: 'חברים מבשלים',
+          type: 'shared',
+          ownerUid: 'netta-preview',
+          memberIds: ['tal-preview', 'netta-preview'],
+          memberRoles: { 'tal-preview': 'member', 'netta-preview': 'owner' }
         }
       ];
       kitchenRoles = {
         'personal_tal-preview': 'owner',
-        schreiber: 'owner'
+        schreiber: 'owner',
+        'friends-preview': 'member'
       };
       canEdit = !onboardingPreview;
       updateAuthUI();
@@ -714,6 +730,8 @@
     recipeAccess = new Map();
     pendingInvitations = [];
     processingInvitationIds = new Set();
+    selectedLibraryKitchenIds = new Set();
+    selectedOwnerUids = new Set();
     pendingAccessRequests = [];
     hiddenDemoRecipeIds = new Set();
     personalRecipeOverrides = new Map();
@@ -784,7 +802,8 @@
     libraryToolbar.hidden = !user;
     if (!user) {
       currentLibraryScope = 'all';
-      selectedLibraryKitchenId = '';
+      selectedLibraryKitchenIds = new Set();
+      selectedOwnerUids = new Set();
       favoritesFilterActive = false;
       closeOnboardingModal();
       renderV2Chrome();
@@ -1107,17 +1126,35 @@
       button.setAttribute('aria-pressed', String(active));
     });
 
-    if (libraryKitchenSelect) {
-      const sharedKitchens = userKitchens.filter(kitchen => kitchen.type === 'shared');
-      libraryKitchenSelect.innerHTML = `
-        <option value="">${ui('allKitchens')}</option>
-        ${sharedKitchens.map(kitchen => `
-          <option value="${escapeHtml(kitchen.id)}">${escapeHtml(kitchen.name)}</option>
-        `).join('')}
+    if (libraryKitchenPills) {
+      const availableKitchens = userKitchens.filter(kitchen => kitchen.id);
+      const availableKitchenIds = new Set(availableKitchens.map(kitchen => kitchen.id));
+      selectedLibraryKitchenIds = new Set(
+        [...selectedLibraryKitchenIds].filter(kitchenId => availableKitchenIds.has(kitchenId))
+      );
+      const allKitchensSelected = selectedLibraryKitchenIds.size === 0;
+      libraryKitchenPills.innerHTML = `
+        <button
+          type="button"
+          class="kitchen-filter-pill ${allKitchensSelected ? 'active' : ''}"
+          data-kitchen-filter="all"
+          aria-pressed="${allKitchensSelected}"
+        >${ui('allKitchens')}</button>
+        ${availableKitchens.map(kitchen => {
+          const active = selectedLibraryKitchenIds.has(kitchen.id);
+          return `
+            <button
+              type="button"
+              class="kitchen-filter-pill ${active ? 'active' : ''}"
+              data-kitchen-filter="${escapeHtml(kitchen.id)}"
+              aria-pressed="${active}"
+            >
+              <span class="kitchen-filter-dot" aria-hidden="true"></span>
+              ${escapeHtml(kitchen.name)}
+            </button>
+          `;
+        }).join('')}
       `;
-      libraryKitchenSelect.value = sharedKitchens.some(
-        kitchen => kitchen.id === selectedLibraryKitchenId
-      ) ? selectedLibraryKitchenId : '';
     }
 
     if (!currentUser) return;
@@ -1602,7 +1639,7 @@
         <option value="${escapeHtml(category.id)}">${escapeHtml(category.name)}</option>
       `).join('');
     } else if (scopeType === 'tag') {
-      select.innerHTML = AVAILABLE_TAGS.map(tag => `
+      select.innerHTML = ATTRIBUTE_TAGS.map(tag => `
         <option value="${escapeHtml(tag.id)}">${escapeHtml(tag.name)}</option>
       `).join('');
     }
@@ -2932,21 +2969,29 @@
           }
         };
       }
-      if (recipe.ownerUid) return recipe;
-      const ownerKey = (recipe.tags || []).includes('einav') ? 'einav' : 'tal';
-      const ownerUid = ownerKey === 'einav' ? 'einav-preview' : 'tal-preview';
+      if (recipe.ownerUid && !isDemoRecipe(recipe)) return recipe;
+      const taggedOwner = ['netta', 'einav', 'tal'].find(ownerTag =>
+        (recipe.tags || []).includes(ownerTag)
+      );
+      const ownerKey = taggedOwner || ['netta', 'einav', 'tal'][index % 3];
+      const ownerUid = `${ownerKey}-preview`;
+      const ownerFirstNames = { tal: 'טל', einav: 'עינב', netta: 'נטע' };
+      const sharedKitchenIds = [
+        ...(index % 3 === 0 ? ['friends-preview'] : []),
+        ...(index % 4 !== 0 ? ['schreiber'] : [])
+      ];
       return {
         ...recipe,
         schemaVersion: CookbookV2Core.RECIPE_SCHEMA_VERSION,
         ownerUid,
         homeKitchenId: `personal_${ownerUid}`,
-        sharedKitchenIds: ['schreiber'],
-        editorUids: ['tal-preview', 'einav-preview'],
+        sharedKitchenIds,
+        editorUids: ['tal-preview', 'einav-preview', 'netta-preview'],
         visibility: 'public',
         author: {
           uid: ownerUid,
           username: ownerKey,
-          firstName: ownerKey === 'einav' ? 'עינב' : 'טל'
+          firstName: ownerFirstNames[ownerKey]
         }
       };
     });
@@ -3150,27 +3195,186 @@
     return tags;
   }
 
-  // Render tag filter pills - show tags with recipes OR tags marked as alwaysShow
+  function isVisibleRecipeForCurrentViewer(recipe) {
+    if (
+      currentUser &&
+      isDemoRecipe(recipe) &&
+      hiddenDemoRecipeIds.has(recipe.id)
+    ) {
+      return false;
+    }
+
+    return !COOKBOOK_V2_ENABLED || CookbookV2Core.canViewRecipe(
+      recipe,
+      getViewerContext()
+    );
+  }
+
+  function recipeMatchesCurrentFilters(recipe, options = {}) {
+    const { ignoreOwners = false, ignoreTags = false } = options;
+    if (!isVisibleRecipeForCurrentViewer(recipe)) return false;
+
+    const libraryMatch = !COOKBOOK_V2_ENABLED || CookbookV2Core.recipeMatchesLibrary(
+      recipe,
+      {
+        scope: currentLibraryScope,
+        uid: currentUser?.uid,
+        legacyOwnerTag: currentUser ? EMAIL_TO_TAG[currentUser.email] : null,
+        favoriteIds,
+        recipeAccessIds,
+        kitchenRoles
+      }
+    );
+    if (!libraryMatch) return false;
+
+    if (
+      COOKBOOK_V2_ENABLED &&
+      !CookbookV2Core.recipeMatchesKitchenSelection(recipe, selectedLibraryKitchenIds)
+    ) {
+      return false;
+    }
+    if (favoritesFilterActive && !favoriteIds.has(recipe.id)) return false;
+
+    if (currentMainCategory !== 'all') {
+      const recipeMainCat = getRecipeMainCategory(recipe);
+      if (recipeMainCat !== currentMainCategory) return false;
+    }
+
+    if (currentSubCategory !== 'all') {
+      const recipeSubCat = getRecipeSubCategory(recipe);
+      if (recipeSubCat !== currentSubCategory) return false;
+    }
+
+    if (!ignoreTags && currentTags.length > 0) {
+      const recipeTags = recipe.tags || autoTagRecipe(recipe);
+      if (!currentTags.every(tag => recipeTags.includes(tag))) return false;
+    }
+
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      const nameMatch = recipe.name?.toLowerCase().includes(query);
+      const notesMatch = recipe.notes?.toLowerCase().includes(query);
+      const textMatch = recipe.content?.text?.toLowerCase().includes(query);
+      const transcriptionMatch = recipe.content?.transcription?.toLowerCase().includes(query);
+      if (!nameMatch && !notesMatch && !textMatch && !transcriptionMatch) return false;
+    }
+
+    return ignoreOwners || !COOKBOOK_V2_ENABLED ||
+      CookbookV2Core.recipeMatchesOwnerSelection(recipe, selectedOwnerUids);
+  }
+
+  function getOwnerPresentation(recipe) {
+    const username = String(recipe.author?.username || '').trim().replace(/^@/, '');
+    const knownChef = AVAILABLE_TAGS.find(tag =>
+      CHEF_TAG_IDS.has(tag.id) && tag.id === username.toLowerCase()
+    );
+    const fallbackLabel = appLanguage === 'en' ? 'Recipe owner' : 'בעל/ת המתכון';
+    return {
+      label: knownChef
+        ? localizedTagName(knownChef)
+        : (recipe.author?.firstName || (username ? `@${username}` : fallbackLabel)),
+      username,
+      color: knownChef?.color || '#b85c3c'
+    };
+  }
+
+  function renderOwnerFilters() {
+    const section = document.getElementById('owner-filter');
+    const container = document.getElementById('owner-filter-pills');
+    if (!section || !container) return;
+
+    const ownerRecipes = COOKBOOK_V2_ENABLED && currentUser
+      ? recipes.filter(recipe => isVisibleRecipeForCurrentViewer(recipe) && recipe.ownerUid)
+      : [];
+    const owners = new Map();
+    ownerRecipes.forEach(recipe => {
+      if (!owners.has(recipe.ownerUid)) {
+        owners.set(recipe.ownerUid, {
+          uid: recipe.ownerUid,
+          ...getOwnerPresentation(recipe),
+          count: 0
+        });
+      }
+    });
+
+    selectedOwnerUids = new Set(
+      [...selectedOwnerUids].filter(ownerUid => owners.has(ownerUid))
+    );
+    recipes
+      .filter(recipe => recipeMatchesCurrentFilters(recipe, { ignoreOwners: true }))
+      .forEach(recipe => {
+        const owner = owners.get(recipe.ownerUid);
+        if (owner) owner.count += 1;
+      });
+
+    const ownerList = [...owners.values()].sort((a, b) => {
+      if (a.uid === currentUser?.uid) return -1;
+      if (b.uid === currentUser?.uid) return 1;
+      return a.label.localeCompare(b.label, appLanguage === 'en' ? 'en' : 'he');
+    });
+    section.hidden = ownerList.length === 0;
+    if (ownerList.length === 0) {
+      container.replaceChildren();
+      return;
+    }
+
+    const totalCount = ownerList.reduce((sum, owner) => sum + owner.count, 0);
+    const allOwnersSelected = selectedOwnerUids.size === 0;
+    container.innerHTML = `
+      <button
+        type="button"
+        class="owner-filter-pill owner-filter-all ${allOwnersSelected ? 'active' : ''}"
+        data-owner-filter="all"
+        aria-pressed="${allOwnersSelected}"
+      >
+        <span>${ui('allOwners')}</span>
+        <span class="owner-filter-count" aria-label="${totalCount} ${ui('recipes')}">${totalCount}</span>
+      </button>
+      ${ownerList.map(owner => {
+        const active = selectedOwnerUids.has(owner.uid);
+        const usernameHint = owner.username ? `@${owner.username}` : owner.label;
+        return `
+          <button
+            type="button"
+            class="owner-filter-pill ${active ? 'active' : ''}"
+            data-owner-filter="${escapeHtml(owner.uid)}"
+            aria-pressed="${active}"
+            title="${escapeHtml(usernameHint)}"
+            style="--owner-color: ${owner.color}"
+          >
+            <span class="owner-filter-mark" aria-hidden="true"></span>
+            <span>${escapeHtml(owner.label)}</span>
+            <span class="owner-filter-count" aria-label="${owner.count} ${ui('recipes')}">${owner.count}</span>
+          </button>
+        `;
+      }).join('')}
+    `;
+  }
+
+  // Render attribute tag filter pills. Chef labels remain stored as metadata,
+  // while the owner rail is the single filtering control for recipe authors.
   function renderTagFilters() {
     const container = document.getElementById('tags-filter-pills');
     if (!container) return;
 
     // Count recipes per tag
     const tagCounts = {};
-    AVAILABLE_TAGS.forEach(tag => tagCounts[tag.id] = 0);
+    ATTRIBUTE_TAGS.forEach(tag => tagCounts[tag.id] = 0);
 
-    recipes.forEach(recipe => {
+    recipes
+      .filter(recipe => recipeMatchesCurrentFilters(recipe, { ignoreTags: true }))
+      .forEach(recipe => {
       const recipeTags = recipe.tags || autoTagRecipe(recipe);
       recipeTags.forEach(tagId => {
         if (tagCounts[tagId] !== undefined) {
           tagCounts[tagId]++;
         }
       });
-    });
+      });
 
     // Legacy uploader tags remain useful inside signed-in family libraries, but
     // a new public visitor should only see filters represented by demo recipes.
-    const tagsToShow = AVAILABLE_TAGS.filter(
+    const tagsToShow = ATTRIBUTE_TAGS.filter(
       tag => tagCounts[tag.id] > 0 || (tag.alwaysShow && currentUser)
     );
 
@@ -3219,76 +3423,12 @@
 
   // Get filtered recipes
   function getFilteredRecipes() {
-    return recipes.filter(recipe => {
-      if (
-        currentUser &&
-        isDemoRecipe(recipe) &&
-        hiddenDemoRecipeIds.has(recipe.id)
-      ) {
-        return false;
-      }
-
-      if (
-        COOKBOOK_V2_ENABLED &&
-        !CookbookV2Core.canViewRecipe(recipe, getViewerContext())
-      ) {
-        return false;
-      }
-
-      const libraryMatch = !COOKBOOK_V2_ENABLED || CookbookV2Core.recipeMatchesLibrary(
-        recipe,
-        {
-          scope: selectedLibraryKitchenId ? 'kitchen' : currentLibraryScope,
-          kitchenId: selectedLibraryKitchenId,
-          uid: currentUser?.uid,
-          legacyOwnerTag: currentUser ? EMAIL_TO_TAG[currentUser.email] : null,
-          favoriteIds,
-          recipeAccessIds,
-          kitchenRoles
-        }
-      );
-
-      if (!libraryMatch) return false;
-      if (favoritesFilterActive && !favoriteIds.has(recipe.id)) return false;
-
-      // Main category match
-      let mainCatMatch = currentMainCategory === 'all';
-      if (!mainCatMatch) {
-        const recipeMainCat = getRecipeMainCategory(recipe);
-        mainCatMatch = recipeMainCat === currentMainCategory;
-      }
-
-      // Sub category match
-      let subCatMatch = currentSubCategory === 'all';
-      if (!subCatMatch && mainCatMatch) {
-        const recipeSubCat = getRecipeSubCategory(recipe);
-        subCatMatch = recipeSubCat === currentSubCategory;
-      }
-
-      // Tag match
-      let tagMatch = currentTags.length === 0;
-      if (!tagMatch) {
-        const recipeTags = recipe.tags || autoTagRecipe(recipe);
-        tagMatch = currentTags.every(tag => recipeTags.includes(tag));
-      }
-
-      // Search match
-      let searchMatch = true;
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
-        const nameMatch = recipe.name?.toLowerCase().includes(query);
-        const notesMatch = recipe.notes?.toLowerCase().includes(query);
-        const textMatch = recipe.content?.text?.toLowerCase().includes(query);
-        const transcriptionMatch = recipe.content?.transcription?.toLowerCase().includes(query);
-        searchMatch = nameMatch || notesMatch || textMatch || transcriptionMatch;
-      }
-
-      return mainCatMatch && subCatMatch && tagMatch && searchMatch;
-    });
+    return recipes.filter(recipe => recipeMatchesCurrentFilters(recipe));
   }
 
   // Render recipes
   function renderRecipes() {
+    renderOwnerFilters();
     const filtered = getFilteredRecipes();
 
     if (
@@ -3355,7 +3495,7 @@
       // Get tags
       const recipeTags = recipe.tags || autoTagRecipe(recipe);
       const visibleTags = recipeTags
-        .map(tagId => AVAILABLE_TAGS.find(tag => tag.id === tagId))
+        .map(tagId => ATTRIBUTE_TAGS.find(tag => tag.id === tagId))
         .filter(Boolean);
       const tagHtml = visibleTags.slice(0, 2).map(tag => {
         return `<span class="recipe-tag-pill" title="${escapeHtml(localizedTagName(tag))}">${escapeHtml(localizedTagName(tag))}</span>`;
@@ -3689,13 +3829,14 @@
     }
 
     // Display current tags
-    const recipeTags = recipe.tags || autoTagRecipe(recipe);
+    const recipeTags = (recipe.tags || autoTagRecipe(recipe))
+      .filter(tagId => !CHEF_TAG_IDS.has(tagId));
     if (recipeTags.length > 0) {
       contentHtml += `
         <div class="recipe-tags-display">
             <span class="tags-label">${appLanguage === 'en' ? 'Tags:' : 'תגיות:'}</span>
           ${recipeTags.map(tagId => {
-            const tag = AVAILABLE_TAGS.find(t => t.id === tagId);
+            const tag = ATTRIBUTE_TAGS.find(t => t.id === tagId);
             return tag ? `<span class="tag-display-pill">${escapeHtml(localizedTagName(tag))}</span>` : '';
           }).join('')}
         </div>
@@ -4507,7 +4648,7 @@
 
   function renderImportTagSelector() {
     if (!importTagsSelector) return;
-    importTagsSelector.innerHTML = AVAILABLE_TAGS.map(tag => `
+    importTagsSelector.innerHTML = ATTRIBUTE_TAGS.map(tag => `
       <button
         type="button"
         class="import-tag-option ${importSelectedTags.includes(tag.id) ? 'selected' : ''}"
@@ -4564,7 +4705,7 @@
           id: category.id,
           name: category.name
         })),
-        tags: AVAILABLE_TAGS.map(tag => ({
+        tags: ATTRIBUTE_TAGS.map(tag => ({
           id: tag.id,
           name: tag.name
         }))
@@ -4717,7 +4858,7 @@
       const result = await callImporter('/analyze-image', {
         dataUrl: analysisImage.dataUrl,
         categories: categories.map(category => ({ id: category.id, name: category.name })),
-        tags: AVAILABLE_TAGS.map(tag => ({ id: tag.id, name: tag.name }))
+        tags: ATTRIBUTE_TAGS.map(tag => ({ id: tag.id, name: tag.name }))
       });
       if (requestId !== recipeImageAnalysisRequest || selectedRecipeImage !== selectedImage) return;
 
@@ -5166,6 +5307,22 @@
       renderRecipes();
     });
 
+    document.getElementById('owner-filter-pills')?.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-owner-filter]');
+      if (!button) return;
+
+      const ownerUid = button.dataset.ownerFilter;
+      if (ownerUid === 'all') {
+        selectedOwnerUids = new Set();
+      } else if (selectedOwnerUids.has(ownerUid)) {
+        selectedOwnerUids.delete(ownerUid);
+      } else {
+        selectedOwnerUids.add(ownerUid);
+      }
+      renderTagFilters();
+      renderRecipes();
+    });
+
     // Recipe cards
     recipesContainer.addEventListener('click', (e) => {
       const favoriteButton = e.target.closest('[data-action="toggle-favorite"]');
@@ -5599,16 +5756,27 @@
         const button = e.target.closest('[data-library-scope]');
         if (!button) return;
         currentLibraryScope = button.dataset.libraryScope;
-        selectedLibraryKitchenId = '';
-        libraryKitchenSelect.value = '';
+        selectedLibraryKitchenIds = new Set();
         renderV2Chrome();
+        renderTagFilters();
         renderRecipes();
       });
 
-      libraryKitchenSelect.addEventListener('change', (e) => {
-        selectedLibraryKitchenId = e.target.value;
-        if (selectedLibraryKitchenId) currentLibraryScope = 'all';
+      libraryKitchenPills?.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-kitchen-filter]');
+        if (!button) return;
+
+        const kitchenId = button.dataset.kitchenFilter;
+        if (kitchenId === 'all') {
+          selectedLibraryKitchenIds = new Set();
+        } else if (selectedLibraryKitchenIds.has(kitchenId)) {
+          selectedLibraryKitchenIds.delete(kitchenId);
+        } else {
+          selectedLibraryKitchenIds.add(kitchenId);
+        }
+        currentLibraryScope = 'all';
         renderV2Chrome();
+        renderTagFilters();
         renderRecipes();
       });
 
@@ -5651,10 +5819,11 @@
         if (action.dataset.action === 'invite-kitchen') {
           openInviteKitchenModal(action.dataset.kitchenId);
         } else if (action.dataset.action === 'open-kitchen') {
-          selectedLibraryKitchenId = action.dataset.kitchenId;
+          selectedLibraryKitchenIds = new Set([action.dataset.kitchenId]);
           currentLibraryScope = 'all';
           closeAuthModal();
           renderV2Chrome();
+          renderTagFilters();
           renderRecipes();
         }
       });
@@ -5856,7 +6025,7 @@
     editingRecipeTags = [...(recipe.tags || autoTagRecipe(recipe))];
 
     // Render the tags editor
-    tagsEditor.innerHTML = AVAILABLE_TAGS.map(tag => `
+    tagsEditor.innerHTML = ATTRIBUTE_TAGS.map(tag => `
       <div class="tag-editor-item ${editingRecipeTags.includes(tag.id) ? 'selected' : ''}"
            data-tag-id="${tag.id}"
            style="--tag-color: ${tag.color}">
@@ -5971,7 +6140,7 @@
         socialText: '',
         screenshots: [],
         categories: categories.map(category => ({ id: category.id, name: category.name })),
-        tags: AVAILABLE_TAGS.map(tag => ({ id: tag.id, name: tag.name }))
+        tags: ATTRIBUTE_TAGS.map(tag => ({ id: tag.id, name: tag.name }))
       });
       const recipeText = result.draft?.recipeText?.trim();
 
@@ -6345,8 +6514,9 @@
     document.querySelector('[data-library-scope="all"]')?.replaceChildren(copy.all);
     document.querySelector('[data-library-scope="mine"]')?.replaceChildren(copy.mine);
     document.querySelector('[data-library-scope="shared"]')?.replaceChildren(copy.shared);
-    document.querySelector('.kitchen-picker > span')?.replaceChildren(copy.kitchen);
-    document.querySelector('.tags-filter-label')?.replaceChildren(copy.filterTags);
+    document.querySelector('.kitchen-filter-label')?.replaceChildren(copy.kitchens);
+    document.querySelector('#owner-filter .tags-filter-label')?.replaceChildren(copy.ownerFilter);
+    document.querySelector('.attribute-filter .tags-filter-label')?.replaceChildren(copy.filterTags);
     const addRecipeLabel = addRecipeBtn?.querySelector('span')?.nextSibling;
     if (addRecipeLabel) addRecipeLabel.textContent = ` ${copy.addRecipe}`;
     const settingTitle = document.getElementById('language-setting-title');

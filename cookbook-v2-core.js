@@ -128,6 +128,34 @@
     return VALID_KITCHEN_ROLES.has(role) ? role : null;
   }
 
+  function selectionContains(selection, value) {
+    if (!value || !selection) return false;
+    if (typeof selection.has === 'function') return selection.has(value);
+    return Array.isArray(selection) && selection.includes(value);
+  }
+
+  function selectionSize(selection) {
+    return Number(selection?.size ?? selection?.length ?? 0);
+  }
+
+  function recipeMatchesOwnerSelection(recipeInput, selectedOwnerUids) {
+    const recipe = normalizeRecipe(recipeInput);
+    return selectionSize(selectedOwnerUids) === 0 ||
+      selectionContains(selectedOwnerUids, recipe.ownerUid);
+  }
+
+  function recipeMatchesKitchenSelection(recipeInput, selectedKitchenIds) {
+    const recipe = normalizeRecipe(recipeInput);
+    if (selectionSize(selectedKitchenIds) === 0) return true;
+    const recipeKitchenIds = normalizeStringList([
+      recipe.homeKitchenId,
+      ...recipe.sharedKitchenIds
+    ]);
+    return recipeKitchenIds.some(kitchenId =>
+      selectionContains(selectedKitchenIds, kitchenId)
+    );
+  }
+
   function canViewRecipe(recipeInput, viewer = {}) {
     const recipe = normalizeRecipe(recipeInput);
     if (!recipe.ownerUid) return true;
@@ -317,6 +345,8 @@
     hostnameMatches,
     chunkKitchenRecipeGrantIds,
     normalizeRecipe,
+    recipeMatchesOwnerSelection,
+    recipeMatchesKitchenSelection,
     canViewRecipe,
     canEditRecipe,
     canCopyRecipe,

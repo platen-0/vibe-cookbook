@@ -57,7 +57,7 @@
           crossorigin="anonymous"></script>
   <!-- Firebase Storage removed - requires paid plan -->
 
-  <link rel="stylesheet" href="styles.css?v=69af660f">
+  <link rel="stylesheet" href="styles.css?v=9693edec">
 </head>
 <body>
   <div class="app-container">
@@ -121,12 +121,12 @@
         <button type="button" class="library-scope" data-library-scope="mine" aria-pressed="false">המטבח שלי</button>
         <button type="button" class="library-scope" data-library-scope="shared" aria-pressed="false">שותף איתי</button>
       </div>
-      <label class="kitchen-picker" for="library-kitchen-select">
-        <span>מטבח</span>
-        <select id="library-kitchen-select" aria-label="בחירת מטבח משותף">
-          <option value="">כל המטבחים</option>
-        </select>
-      </label>
+      <div class="kitchen-filter" aria-labelledby="kitchen-filter-label">
+        <span class="kitchen-filter-label" id="kitchen-filter-label">מטבחים</span>
+        <div class="kitchen-filter-pills" id="library-kitchen-pills" role="group" aria-label="סינון לפי מטבחים">
+          <button type="button" class="kitchen-filter-pill active" data-kitchen-filter="all" aria-pressed="true">כל המטבחים</button>
+        </div>
+      </div>
     </section>
 
     <!-- Categories Navigation -->
@@ -134,11 +134,17 @@
       <!-- Categories will be populated by JS -->
     </nav>
 
-    <!-- Tags Filter -->
+    <!-- Owner and attribute filters -->
     <div class="tags-filter" id="tags-filter">
-      <div class="tags-filter-label">סינון לפי תגיות:</div>
-      <div class="tags-filter-pills" id="tags-filter-pills">
-        <!-- Tags will be populated by JS -->
+      <section class="owner-filter" id="owner-filter" aria-labelledby="owner-filter-label" hidden>
+        <div class="tags-filter-label" id="owner-filter-label">במטבח של:</div>
+        <div class="owner-filter-pills" id="owner-filter-pills" role="group" aria-label="סינון לפי בעלי המתכון"></div>
+      </section>
+      <div class="attribute-filter">
+        <div class="tags-filter-label">תגיות נוספות:</div>
+        <div class="tags-filter-pills" id="tags-filter-pills">
+          <!-- Tags will be populated by JS -->
+        </div>
       </div>
     </div>
 
@@ -933,7 +939,7 @@
 
   <script src="import-config.js?v=dc2de91e"></script>
   <script src="cooking-workspace-core.js?v=0ae85342"></script>
-  <script src="cookbook-v2-core.js?v=0a111d29"></script>
-  <script src="app.js?v=1edf4e3b"></script>
+  <script src="cookbook-v2-core.js?v=d73b5f95"></script>
+  <script src="app.js?v=fc4722e2"></script>
 </body>
 </html>
