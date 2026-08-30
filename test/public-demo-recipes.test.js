@@ -183,10 +183,16 @@ test('relationship scope and kitchen names are independent filters', () => {
 
   assert.match(html, /class="library-switcher"/);
   assert.match(html, /data-library-scope="all"[\s\S]*?>הכול</);
-  assert.match(html, /data-library-scope="mine"[\s\S]*?>שלי</);
-  assert.match(html, /data-library-scope="shared"[\s\S]*?>שותף איתי</);
+  assert.match(html, /data-library-scope="mine"[\s\S]*?>בבעלותי</);
+  assert.match(html, /data-library-scope="shared"[\s\S]*?>שותפו איתי</);
+  assert.match(html, /id="library-scope-hint"[\s\S]*?כל המתכונים שיש לחשבון שלך הרשאה לראות/);
   assert.match(source, /let currentLibraryScope = 'all'/);
   assert.match(source, /scope: currentLibraryScope/);
+  assert.match(source, /mineScope: 'בבעלותי'/);
+  assert.match(source, /sharedScope: 'שותפו איתי'/);
+  assert.match(source, /function activeRecipeCountContexts\(/);
+  assert.match(source, /function emptyRecipeStateCopy\(/);
+  assert.match(source, /״בבעלותי״ לא כולל כל מתכון במטבח שנבחר/);
   assert.match(styles, /\.library-switcher/);
   assert.match(html, /id="library-kitchen-pills"/);
   assert.match(html, /id="kitchen-filter-label">לפי מטבח</);

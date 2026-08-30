@@ -264,8 +264,13 @@
       account: 'אזור אישי',
       search: 'חיפוש לפי שם, מרכיב או תגית...',
       all: 'הכול',
-      mine: 'שלי',
-      shared: 'שותף איתי',
+      mine: 'המטבח שלי',
+      allScope: 'הכול',
+      mineScope: 'בבעלותי',
+      sharedScope: 'שותפו איתי',
+      allScopeHint: 'כל המתכונים שיש לחשבון שלך הרשאה לראות',
+      mineScopeHint: 'רק מתכונים שהחשבון שלך הוא הבעלים שלהם',
+      sharedScopeHint: 'מתכונים בבעלות אחרים שניתנה לך גישה אליהם',
       kitchens: 'לפי מטבח',
       allKitchens: 'כל המטבחים',
       allOwners: 'כולם',
@@ -300,8 +305,13 @@
       account: 'My account',
       search: 'Search by name, ingredient, or tag…',
       all: 'All',
-      mine: 'Mine',
-      shared: 'Shared with me',
+      mine: 'My kitchen',
+      allScope: 'All',
+      mineScope: 'Owned by me',
+      sharedScope: 'Shared with me',
+      allScopeHint: 'Every recipe your account is allowed to view',
+      mineScopeHint: 'Only recipes owned by your account',
+      sharedScopeHint: 'Recipes owned by someone else that you can access',
       kitchens: 'By kitchen',
       allKitchens: 'All kitchens',
       allOwners: 'Everyone',
@@ -1130,6 +1140,10 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
     });
+    const scopeHint = document.getElementById('library-scope-hint');
+    if (scopeHint) {
+      scopeHint.textContent = ui(`${currentLibraryScope}ScopeHint`);
+    }
 
     if (libraryKitchenPills) {
       const availableKitchens = userKitchens.filter(kitchen => kitchen.id);
@@ -3514,7 +3528,9 @@
         if (owner) owner.count += 1;
       });
 
-    const ownerList = [...owners.values()].sort((a, b) => {
+    const ownerList = [...owners.values()].filter(owner =>
+      owner.count > 0 || selectedOwnerUids.has(owner.uid)
+    ).sort((a, b) => {
       if (a.uid === currentUser?.uid) return -1;
       if (b.uid === currentUser?.uid) return 1;
       return a.label.localeCompare(b.label, appLanguage === 'en' ? 'en' : 'he');
@@ -3633,6 +3649,62 @@
     return recipes.filter(recipe => recipeMatchesCurrentFilters(recipe));
   }
 
+  function selectedKitchenFilterLabel() {
+    const selectedKitchens = userKitchens.filter(kitchen =>
+      selectedLibraryKitchenIds.has(kitchen.id)
+    );
+    if (selectedKitchens.length === 1) return selectedKitchens[0].name || '';
+    if (selectedKitchens.length > 1) {
+      return appLanguage === 'en'
+        ? `${selectedKitchens.length} kitchens`
+        : `${selectedKitchens.length} מטבחים`;
+    }
+    return '';
+  }
+
+  function activeRecipeCountContexts(categoryName) {
+    const contexts = [];
+    if (currentLibraryScope === 'mine') contexts.push(ui('mineScope'));
+    if (currentLibraryScope === 'shared') contexts.push(ui('sharedScope'));
+    const kitchenLabel = selectedKitchenFilterLabel();
+    if (kitchenLabel) contexts.push(kitchenLabel);
+    if (currentMainCategory !== 'all' && categoryName) contexts.push(categoryName);
+    return contexts;
+  }
+
+  function emptyRecipeStateCopy() {
+    const kitchenLabel = selectedKitchenFilterLabel();
+    if (currentLibraryScope === 'mine') {
+      return appLanguage === 'en'
+        ? {
+            icon: '📖',
+            title: `No recipes owned by your account${kitchenLabel ? ` in ${kitchenLabel}` : ''}`,
+            hint: '“Owned by me” does not mean every recipe in the selected kitchen. The recipe document must belong to your user account.'
+          }
+        : {
+            icon: '📖',
+            title: `אין מתכונים בבעלות החשבון שלך${kitchenLabel ? ` במטבח ${kitchenLabel}` : ''}`,
+            hint: '״בבעלותי״ לא כולל כל מתכון במטבח שנבחר — החשבון שלך חייב להיות הבעלים של המתכון.'
+          };
+    }
+    if (currentLibraryScope === 'shared') {
+      return appLanguage === 'en'
+        ? {
+            icon: '🤝',
+            title: `No shared recipes found${kitchenLabel ? ` in ${kitchenLabel}` : ''}`,
+            hint: 'This view contains recipes owned by someone else that were shared with your account.'
+          }
+        : {
+            icon: '🤝',
+            title: `לא נמצאו מתכונים ששותפו איתך${kitchenLabel ? ` במטבח ${kitchenLabel}` : ''}`,
+            hint: 'התצוגה הזו כוללת מתכונים בבעלות אחרים שניתנה לחשבון שלך גישה אליהם.'
+          };
+    }
+    return appLanguage === 'en'
+      ? { icon: '🔍', title: 'No recipes found', hint: 'Try clearing one of the active filters.' }
+      : { icon: '🔍', title: 'לא נמצאו מתכונים', hint: 'אפשר לנסות להסיר אחד מהמסננים הפעילים.' };
+  }
+
   // Render recipes
   function renderRecipes() {
     renderOwnerFilters();
@@ -3662,15 +3734,18 @@
         if (subCat) categoryName = localizedCategoryName(subCat);
       }
     }
+    const countContexts = activeRecipeCountContexts(categoryName);
     recipeCount.textContent = appLanguage === 'en'
-      ? `${filtered.length} ${ui('recipes')}${categoryName ? ` in ${categoryName}` : ''}`
-      : `${filtered.length} מתכונים ${categoryName ? 'ב' + categoryName : ''}`;
+      ? `${filtered.length} ${filtered.length === 1 ? 'recipe' : ui('recipes')}${countContexts.length ? ` · ${countContexts.join(' · ')}` : ''}`
+      : `${filtered.length} ${filtered.length === 1 ? 'מתכון' : 'מתכונים'}${countContexts.length ? ` · ${countContexts.join(' · ')}` : ''}`;
 
     if (filtered.length === 0) {
+      const emptyCopy = emptyRecipeStateCopy();
       recipesContainer.innerHTML = `
         <div class="empty-state">
-          <div class="empty-state-icon">🔍</div>
-          <p class="empty-state-text">${appLanguage === 'en' ? 'No recipes found' : 'לא נמצאו מתכונים'}</p>
+          <div class="empty-state-icon">${emptyCopy.icon}</div>
+          <p class="empty-state-text">${escapeHtml(emptyCopy.title)}</p>
+          <p class="empty-state-hint">${escapeHtml(emptyCopy.hint)}</p>
         </div>
       `;
       updateCookingUI();
@@ -6753,9 +6828,9 @@
       publicIntroSignin?.replaceChildren(actionText);
       if (actionIcon) publicIntroSignin.append(actionIcon);
     }
-    document.querySelector('[data-library-scope="all"]')?.replaceChildren(copy.all);
-    document.querySelector('[data-library-scope="mine"]')?.replaceChildren(copy.mine);
-    document.querySelector('[data-library-scope="shared"]')?.replaceChildren(copy.shared);
+    document.querySelector('[data-library-scope="all"]')?.replaceChildren(copy.allScope);
+    document.querySelector('[data-library-scope="mine"]')?.replaceChildren(copy.mineScope);
+    document.querySelector('[data-library-scope="shared"]')?.replaceChildren(copy.sharedScope);
     document.querySelector('.kitchen-filter-label')?.replaceChildren(copy.kitchens);
     document.querySelector('#owner-filter .tags-filter-label')?.replaceChildren(copy.ownerFilter);
     document.querySelector('.attribute-filter .tags-filter-label')?.replaceChildren(copy.filterTags);

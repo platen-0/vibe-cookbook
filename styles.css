@@ -613,6 +613,7 @@ html[lang="en"] .cooking-workspace-close svg {
   color: var(--text-secondary);
   font-size: 0.95rem;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .add-recipe-btn {
@@ -1499,6 +1500,15 @@ img.recipe-image {
   font-family: var(--font-body);
   font-size: 1.25rem;
   font-weight: 600;
+  text-wrap: balance;
+}
+
+.empty-state-hint {
+  max-width: 560px;
+  margin: 10px auto 0;
+  color: var(--text-light);
+  font: 450 0.9rem/1.65 var(--font-body);
+  text-wrap: pretty;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -5740,6 +5750,15 @@ html[dir="rtl"] .public-intro-action svg {
     0 2px 9px rgba(40, 36, 31, 0.08);
 }
 
+.library-scope-hint {
+  min-height: 1.35em;
+  margin-top: -6px;
+  color: var(--text-light);
+  font: 500 0.74rem/1.35 var(--font-body);
+  text-align: center;
+  text-wrap: pretty;
+}
+
 .library-scope:focus-visible,
 .kitchen-filter-pill:focus-visible,
 .owner-filter-pill:focus-visible,
@@ -6749,6 +6768,11 @@ html.dark-mode .editorial-check {
   .library-scope {
     padding-inline: 10px;
     font-size: 0.8rem;
+  }
+
+  .library-scope-hint {
+    padding-inline: 12px;
+    font-size: 0.71rem;
   }
 
   .kitchen-filter {
