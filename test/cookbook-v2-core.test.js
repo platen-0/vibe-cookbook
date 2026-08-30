@@ -138,21 +138,31 @@ test('kitchen filters include home and shared kitchens without duplicating recip
   assert.equal(Core.recipeMatchesKitchenSelection(recipe, new Set()), true);
 });
 
-test('legacy uploader tags bridge personal and shared views before UID migration', () => {
-  const talRecipe = { id: 'tal-legacy', tags: ['tal', 'quick'] };
-  const einavRecipe = { id: 'einav-legacy', tags: ['einav'] };
+test('personal and shared kitchen scopes reflect recipe location, not owner filtering', () => {
+  const linkedRecipe = {
+    id: 'tal-linked',
+    ownerUid: 'tal-uid',
+    homeKitchenId: 'personal_tal-uid',
+    sharedKitchenIds: ['schreiber']
+  };
+  const otherMemberRecipe = {
+    id: 'einav-linked',
+    ownerUid: 'einav-uid',
+    homeKitchenId: 'personal_einav-uid',
+    sharedKitchenIds: ['schreiber']
+  };
   const viewer = {
     uid: 'tal-uid',
-    legacyOwnerTag: 'tal',
+    personalKitchenId: 'personal_tal-uid',
     favoriteIds: new Set(),
     recipeAccessIds: new Set(),
-    kitchenRoles: {}
+    kitchenRoles: { schreiber: 'member' }
   };
 
-  assert.equal(Core.recipeMatchesLibrary(talRecipe, { ...viewer, scope: 'mine' }), true);
-  assert.equal(Core.recipeMatchesLibrary(einavRecipe, { ...viewer, scope: 'mine' }), false);
-  assert.equal(Core.recipeMatchesLibrary(talRecipe, { ...viewer, scope: 'shared' }), false);
-  assert.equal(Core.recipeMatchesLibrary(einavRecipe, { ...viewer, scope: 'shared' }), true);
+  assert.equal(Core.recipeMatchesLibrary(linkedRecipe, { ...viewer, scope: 'mine' }), true);
+  assert.equal(Core.recipeMatchesLibrary(otherMemberRecipe, { ...viewer, scope: 'mine' }), false);
+  assert.equal(Core.recipeMatchesLibrary(linkedRecipe, { ...viewer, scope: 'shared' }), true);
+  assert.equal(Core.recipeMatchesLibrary(otherMemberRecipe, { ...viewer, scope: 'shared' }), true);
 });
 
 test('share policies resolve exact recipe, category, tag, and all scopes', () => {

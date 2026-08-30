@@ -266,13 +266,14 @@
       all: 'הכול',
       mine: 'המטבח שלי',
       allScope: 'הכול',
-      mineScope: 'בבעלותי',
-      sharedScope: 'שותפו איתי',
+      mineScope: 'המטבח שלי',
+      sharedScope: 'מטבחים משותפים',
       allScopeHint: 'כל המתכונים שיש לחשבון שלך הרשאה לראות',
-      mineScopeHint: 'רק מתכונים שהחשבון שלך הוא הבעלים שלהם',
-      sharedScopeHint: 'מתכונים בבעלות אחרים שניתנה לך גישה אליהם',
+      mineScopeHint: 'המתכונים השמורים במטבח האישי והפרטי שלך',
+      sharedScopeHint: 'כל המתכונים במטבחים המשותפים שבהם יש לך חברות',
       kitchens: 'לפי מטבח',
       allKitchens: 'כל המטבחים',
+      allSharedKitchens: 'כל המטבחים המשותפים',
       allOwners: 'כולם',
       ownerFilter: 'מתכונים של:',
       filterTags: 'תגיות נוספות:',
@@ -307,13 +308,14 @@
       all: 'All',
       mine: 'My kitchen',
       allScope: 'All',
-      mineScope: 'Owned by me',
-      sharedScope: 'Shared with me',
+      mineScope: 'My kitchen',
+      sharedScope: 'Shared kitchens',
       allScopeHint: 'Every recipe your account is allowed to view',
-      mineScopeHint: 'Only recipes owned by your account',
-      sharedScopeHint: 'Recipes owned by someone else that you can access',
+      mineScopeHint: 'Recipes stored in your private personal kitchen',
+      sharedScopeHint: 'Every recipe in the shared kitchens you have joined',
       kitchens: 'By kitchen',
       allKitchens: 'All kitchens',
+      allSharedKitchens: 'All shared kitchens',
       allOwners: 'Everyone',
       ownerFilter: 'Recipes by:',
       filterTags: 'More tags:',
@@ -454,6 +456,7 @@
   const signoutBtn = document.getElementById('signout-btn');
   const libraryToolbar = document.getElementById('library-toolbar');
   const libraryKitchenPills = document.getElementById('library-kitchen-pills');
+  const libraryKitchenFilter = libraryKitchenPills?.closest('.kitchen-filter');
   const publicIntro = document.getElementById('public-intro');
   const publicIntroSignin = document.getElementById('public-intro-signin');
   const onboardingModal = document.getElementById('onboarding-modal');
@@ -1146,19 +1149,27 @@
     }
 
     if (libraryKitchenPills) {
-      const availableKitchens = userKitchens.filter(kitchen => kitchen.id);
+      const availableKitchens = userKitchens.filter(kitchen =>
+        kitchen.id && (currentLibraryScope !== 'shared' || kitchen.type === 'shared')
+      );
       const availableKitchenIds = new Set(availableKitchens.map(kitchen => kitchen.id));
       selectedLibraryKitchenIds = new Set(
         [...selectedLibraryKitchenIds].filter(kitchenId => availableKitchenIds.has(kitchenId))
       );
+      if (libraryKitchenFilter) {
+        libraryKitchenFilter.hidden = currentLibraryScope === 'mine';
+      }
       const allKitchensSelected = selectedLibraryKitchenIds.size === 0;
+      const allKitchensLabel = currentLibraryScope === 'shared'
+        ? ui('allSharedKitchens')
+        : ui('allKitchens');
       libraryKitchenPills.innerHTML = `
         <button
           type="button"
           class="kitchen-filter-pill ${allKitchensSelected ? 'active' : ''}"
           data-kitchen-filter="all"
           aria-pressed="${allKitchensSelected}"
-        >${ui('allKitchens')}</button>
+        >${allKitchensLabel}</button>
         ${availableKitchens.map(kitchen => {
           const active = selectedLibraryKitchenIds.has(kitchen.id);
           return `
@@ -3440,7 +3451,8 @@
       {
         scope: currentLibraryScope,
         uid: currentUser?.uid,
-        legacyOwnerTag: currentUser ? EMAIL_TO_TAG[currentUser.email] : null,
+        personalKitchenId: userProfile?.personalKitchenId ||
+          (currentUser ? CookbookV2Core.personalKitchenId(currentUser.uid) : null),
         favoriteIds,
         recipeAccessIds,
         kitchenRoles
@@ -3678,26 +3690,26 @@
       return appLanguage === 'en'
         ? {
             icon: '📖',
-            title: `No recipes owned by your account${kitchenLabel ? ` in ${kitchenLabel}` : ''}`,
-            hint: '“Owned by me” does not mean every recipe in the selected kitchen. The recipe document must belong to your user account.'
+            title: 'Your personal kitchen is still empty',
+            hint: 'New recipes you add are always saved here, even when you also link them to a shared kitchen.'
           }
         : {
             icon: '📖',
-            title: `אין מתכונים בבעלות החשבון שלך${kitchenLabel ? ` במטבח ${kitchenLabel}` : ''}`,
-            hint: '״בבעלותי״ לא כולל כל מתכון במטבח שנבחר — החשבון שלך חייב להיות הבעלים של המתכון.'
+            title: 'המטבח האישי שלך עדיין ריק',
+            hint: 'מתכונים חדשים שתוסיפו נשמרים תמיד כאן, גם כשמקשרים אותם למטבח משותף.'
           };
     }
     if (currentLibraryScope === 'shared') {
       return appLanguage === 'en'
         ? {
             icon: '🤝',
-            title: `No shared recipes found${kitchenLabel ? ` in ${kitchenLabel}` : ''}`,
-            hint: 'This view contains recipes owned by someone else that were shared with your account.'
+            title: `No recipes found${kitchenLabel ? ` in ${kitchenLabel}` : ' in your shared kitchens'}`,
+            hint: 'This view contains every recipe linked to a shared kitchen you have joined.'
           }
         : {
             icon: '🤝',
-            title: `לא נמצאו מתכונים ששותפו איתך${kitchenLabel ? ` במטבח ${kitchenLabel}` : ''}`,
-            hint: 'התצוגה הזו כוללת מתכונים בבעלות אחרים שניתנה לחשבון שלך גישה אליהם.'
+            title: `לא נמצאו מתכונים${kitchenLabel ? ` במטבח ${kitchenLabel}` : ' במטבחים המשותפים שלך'}`,
+            hint: 'התצוגה הזו כוללת כל מתכון שמקושר למטבח משותף שבו יש לך חברות.'
           };
     }
     return appLanguage === 'en'
@@ -6064,6 +6076,16 @@
         if (!button) return;
 
         currentLibraryScope = button.dataset.libraryScope;
+        if (currentLibraryScope === 'mine') {
+          selectedLibraryKitchenIds = new Set();
+        } else if (currentLibraryScope === 'shared') {
+          const sharedKitchenIds = new Set(
+            userKitchens.filter(kitchen => kitchen.type === 'shared').map(kitchen => kitchen.id)
+          );
+          selectedLibraryKitchenIds = new Set(
+            [...selectedLibraryKitchenIds].filter(kitchenId => sharedKitchenIds.has(kitchenId))
+          );
+        }
         renderV2Chrome();
         renderTagFilters();
         renderRecipes();
@@ -6081,7 +6103,7 @@
         } else {
           selectedLibraryKitchenIds.add(kitchenId);
         }
-        // Relationship scope and kitchen names are independent, composable filters.
+        // Kitchen names narrow the current all/shared kitchen scope.
         renderV2Chrome();
         renderTagFilters();
         renderRecipes();
@@ -6126,8 +6148,11 @@
         if (action.dataset.action === 'invite-kitchen') {
           openInviteKitchenModal(action.dataset.kitchenId);
         } else if (action.dataset.action === 'open-kitchen') {
-          selectedLibraryKitchenIds = new Set([action.dataset.kitchenId]);
-          currentLibraryScope = 'all';
+          const kitchen = userKitchens.find(item => item.id === action.dataset.kitchenId);
+          currentLibraryScope = kitchen?.type === 'personal' ? 'mine' : 'shared';
+          selectedLibraryKitchenIds = kitchen?.type === 'personal'
+            ? new Set()
+            : new Set([action.dataset.kitchenId]);
           closeAuthModal();
           renderV2Chrome();
           renderTagFilters();

@@ -5779,6 +5779,10 @@ html[dir="rtl"] .public-intro-action svg {
   border-top: 1px solid color-mix(in srgb, var(--text-color) 8%, transparent);
 }
 
+.kitchen-filter[hidden] {
+  display: none;
+}
+
 .kitchen-filter-label {
   flex: 0 0 auto;
   color: var(--text-light);

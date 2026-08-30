@@ -176,23 +176,30 @@ test('chef tags stay stored but are not rendered as attribute filters', () => {
   assert.match(source, /const recipeTags = \(recipe\.tags \|\| autoTagRecipe\(recipe\)\)[\s\S]*?CHEF_TAG_IDS\.has/);
 });
 
-test('relationship scope and kitchen names are independent filters', () => {
+test('kitchen scope and kitchen names form a clear filtering hierarchy', () => {
   const html = readFileSync('index.html', 'utf8');
   const source = readFileSync('app.js', 'utf8');
   const styles = readFileSync('styles.css', 'utf8');
 
   assert.match(html, /class="library-switcher"/);
   assert.match(html, /data-library-scope="all"[\s\S]*?>הכול</);
-  assert.match(html, /data-library-scope="mine"[\s\S]*?>בבעלותי</);
-  assert.match(html, /data-library-scope="shared"[\s\S]*?>שותפו איתי</);
+  assert.match(html, /data-library-scope="mine"[\s\S]*?>המטבח שלי</);
+  assert.match(html, /data-library-scope="shared"[\s\S]*?>מטבחים משותפים</);
   assert.match(html, /id="library-scope-hint"[\s\S]*?כל המתכונים שיש לחשבון שלך הרשאה לראות/);
   assert.match(source, /let currentLibraryScope = 'all'/);
   assert.match(source, /scope: currentLibraryScope/);
-  assert.match(source, /mineScope: 'בבעלותי'/);
-  assert.match(source, /sharedScope: 'שותפו איתי'/);
+  assert.match(source, /mineScope: 'המטבח שלי'/);
+  assert.match(source, /sharedScope: 'מטבחים משותפים'/);
+  assert.match(source, /personalKitchenId: userProfile\?\.personalKitchenId/);
+  assert.match(source, /libraryKitchenFilter\.hidden = currentLibraryScope === 'mine'/);
+  assert.match(source, /allSharedKitchens: 'כל המטבחים המשותפים'/);
+  assert.match(
+    source,
+    /currentLibraryScope = kitchen\?\.type === 'personal' \? 'mine' : 'shared'/
+  );
   assert.match(source, /function activeRecipeCountContexts\(/);
   assert.match(source, /function emptyRecipeStateCopy\(/);
-  assert.match(source, /״בבעלותי״ לא כולל כל מתכון במטבח שנבחר/);
+  assert.match(source, /המטבח האישי שלך עדיין ריק/);
   assert.match(styles, /\.library-switcher/);
   assert.match(html, /id="library-kitchen-pills"/);
   assert.match(html, /id="kitchen-filter-label">לפי מטבח</);
