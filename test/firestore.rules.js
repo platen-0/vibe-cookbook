@@ -184,6 +184,74 @@ test('owners and kitchen admins edit shared recipes; members and outsiders canno
   }));
 });
 
+test('a kitchen member can atomically link only their own recipe into that kitchen', async () => {
+  const einavDb = authed('einav');
+  await assertSucceeds(setDoc(doc(einavDb, 'recipes/einav_linkable'), {
+    name: 'Einav linkable recipe',
+    ownerUid: 'einav',
+    homeKitchenId: 'personal_einav',
+    visibility: 'private',
+    sharedKitchenIds: [],
+    editorUids: [],
+    tags: ['einav']
+  }));
+
+  await assertFails(updateDoc(doc(einavDb, 'recipes/einav_linkable'), {
+    sharedKitchenIds: ['schreiber']
+  }));
+
+  const linkBatch = writeBatch(einavDb);
+  linkBatch.update(doc(einavDb, 'recipes/einav_linkable'), {
+    sharedKitchenIds: arrayUnion('schreiber'),
+    editorUids: arrayUnion('tal', 'admin')
+  });
+  linkBatch.update(doc(einavDb, 'kitchens/schreiber'), {
+    recipeIds: arrayUnion('einav_linkable')
+  });
+  linkBatch.set(doc(einavDb, 'users/member/recipeAccess/einav_linkable'), {
+    recipeId: 'einav_linkable',
+    active: true,
+    allowCopy: true,
+    grantKind: 'kitchen',
+    kitchenId: 'schreiber',
+    grantedByUid: 'einav'
+  });
+  await assertSucceeds(linkBatch.commit());
+  await assertSucceeds(getDoc(doc(authed('member'), 'recipes/einav_linkable')));
+
+  const tamperDb = authed('einav');
+  const tamperBatch = writeBatch(tamperDb);
+  tamperBatch.update(doc(tamperDb, 'recipes/private_recipe'), {
+    sharedKitchenIds: arrayUnion('schreiber')
+  });
+  tamperBatch.update(doc(tamperDb, 'kitchens/schreiber'), {
+    recipeIds: arrayUnion('private_recipe')
+  });
+  await assertFails(tamperBatch.commit());
+});
+
+test('a recipe owner cannot link into a kitchen they have not joined', async () => {
+  const outsiderDb = authed('outsider');
+  await assertSucceeds(setDoc(doc(outsiderDb, 'recipes/outsider_linkable'), {
+    name: 'Outsider recipe',
+    ownerUid: 'outsider',
+    homeKitchenId: 'personal_outsider',
+    visibility: 'private',
+    sharedKitchenIds: [],
+    editorUids: [],
+    tags: []
+  }));
+
+  const linkBatch = writeBatch(outsiderDb);
+  linkBatch.update(doc(outsiderDb, 'recipes/outsider_linkable'), {
+    sharedKitchenIds: arrayUnion('schreiber')
+  });
+  linkBatch.update(doc(outsiderDb, 'kitchens/schreiber'), {
+    recipeIds: arrayUnion('outsider_linkable')
+  });
+  await assertFails(linkBatch.commit());
+});
+
 test('delegated recipe editors cannot change ACLs, publish, or delete the owner recipe', async () => {
   const adminDb = authed('admin');
   await assertFails(updateDoc(doc(adminDb, 'recipes/shared_recipe'), {

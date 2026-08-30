@@ -95,7 +95,6 @@
   let v2Unsubscribers = [];
   let recipeLoadRequestId = 0;
   let recipeReloadTimer = null;
-  let currentLibraryScope = 'all';
   let selectedLibraryKitchenIds = new Set();
   let selectedOwnerUids = new Set();
   let favoritesFilterActive = false;
@@ -269,7 +268,7 @@
       kitchens: 'מטבחים',
       allKitchens: 'כל המטבחים',
       allOwners: 'כולם',
-      ownerFilter: 'במטבח של:',
+      ownerFilter: 'מתכונים של:',
       filterTags: 'תגיות נוספות:',
       favorites: 'מועדפים',
       addRecipe: 'הוסף מתכון',
@@ -305,7 +304,7 @@
       kitchens: 'Kitchens',
       allKitchens: 'All kitchens',
       allOwners: 'Everyone',
-      ownerFilter: 'From the kitchen of:',
+      ownerFilter: 'Recipes by:',
       filterTags: 'More tags:',
       favorites: 'Favorites',
       addRecipe: 'Add recipe',
@@ -459,6 +458,10 @@
   const inviteKitchenForm = document.getElementById('invite-kitchen-form');
   const shareRecipeModal = document.getElementById('share-recipe-modal');
   const shareRecipeForm = document.getElementById('share-recipe-form');
+  const recipeKitchensModal = document.getElementById('recipe-kitchens-modal');
+  const recipeKitchensForm = document.getElementById('recipe-kitchens-form');
+  const addRecipeKitchenOptions = document.getElementById('add-recipe-kitchen-options');
+  const recipeKitchenOptions = document.getElementById('recipe-kitchen-options');
   const cookingFab = document.getElementById('cooking-fab');
   const cookingFabCount = document.getElementById('cooking-fab-count');
   const cookingWorkspaceElement = document.getElementById('cooking-workspace');
@@ -801,7 +804,6 @@
     if (!COOKBOOK_V2_ENABLED) return;
     libraryToolbar.hidden = !user;
     if (!user) {
-      currentLibraryScope = 'all';
       selectedLibraryKitchenIds = new Set();
       selectedOwnerUids = new Set();
       favoritesFilterActive = false;
@@ -1119,12 +1121,6 @@
   function renderV2Chrome() {
     if (!COOKBOOK_V2_ENABLED) return;
     libraryToolbar.hidden = !currentUser || !userProfile?.onboardingComplete;
-
-    document.querySelectorAll('[data-library-scope]').forEach(button => {
-      const active = button.dataset.libraryScope === currentLibraryScope;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
 
     if (libraryKitchenPills) {
       const availableKitchens = userKitchens.filter(kitchen => kitchen.id);
@@ -1647,7 +1643,7 @@
 
   function openShareRecipeModal(recipeId) {
     const recipe = recipes.find(item => item.id === recipeId);
-    if (!recipe || !canEditRecipeNow(recipe)) return;
+    if (!recipe || recipe.ownerUid !== currentUser?.uid) return;
     shareRecipeForm.reset();
     document.getElementById('share-source-recipe-id').value = recipeId;
     document.getElementById('share-allow-copy').checked = true;
@@ -1659,6 +1655,236 @@
   function closeShareRecipeModal() {
     shareRecipeModal.classList.remove('active');
     if (!document.querySelector('.modal.active')) document.body.style.overflow = '';
+  }
+
+  function assignableSharedKitchens() {
+    if (!currentUser) return [];
+    return userKitchens.filter(kitchen =>
+      kitchen.type === 'shared' &&
+      kitchen.id &&
+      (kitchen.memberIds || []).includes(currentUser.uid)
+    );
+  }
+
+  function kitchenAssignmentCard(kitchen, options = {}) {
+    const {
+      prefix,
+      checked = false,
+      disabled = false,
+      caption = ''
+    } = options;
+    const inputId = `${prefix}-${kitchen.id}`;
+    return `
+      <label class="kitchen-assignment-card ${checked ? 'selected' : ''} ${disabled ? 'locked' : ''}" for="${escapeHtml(inputId)}">
+        <input
+          type="checkbox"
+          id="${escapeHtml(inputId)}"
+          value="${escapeHtml(kitchen.id)}"
+          data-kitchen-assignment
+          ${checked ? 'checked' : ''}
+          ${disabled ? 'disabled' : ''}
+        >
+        <span class="kitchen-assignment-check" aria-hidden="true"></span>
+        <span class="kitchen-assignment-copy">
+          <strong>${escapeHtml(kitchen.name)}</strong>
+          <small>${escapeHtml(caption)}</small>
+        </span>
+      </label>
+    `;
+  }
+
+  function renderAddRecipeKitchenOptions() {
+    const field = document.getElementById('add-recipe-kitchens-field');
+    if (!field || !addRecipeKitchenOptions) return;
+    const enabled = COOKBOOK_V2_ENABLED && currentUser && userProfile?.onboardingComplete;
+    field.hidden = !enabled;
+    if (!enabled) {
+      addRecipeKitchenOptions.replaceChildren();
+      return;
+    }
+
+    const personalKitchen = userKitchens.find(kitchen => kitchen.type === 'personal') || {
+      id: userProfile.personalKitchenId,
+      name: ui('mine')
+    };
+    addRecipeKitchenOptions.innerHTML = [
+      kitchenAssignmentCard(personalKitchen, {
+        prefix: 'add-kitchen',
+        checked: true,
+        disabled: true,
+        caption: appLanguage === 'en' ? 'Always saved here' : 'תמיד נשמר כאן'
+      }),
+      ...assignableSharedKitchens().map(kitchen => kitchenAssignmentCard(kitchen, {
+        prefix: 'add-kitchen',
+        caption: appLanguage === 'en' ? 'Shared kitchen' : 'מטבח משותף'
+      }))
+    ].join('');
+  }
+
+  function selectedKitchenAssignmentIds(container) {
+    if (!container) return [];
+    return [...container.querySelectorAll('[data-kitchen-assignment]:checked:not(:disabled)')]
+      .map(input => input.value)
+      .filter(Boolean);
+  }
+
+  function updateKitchenAssignmentCard(event) {
+    const input = event.target.closest('[data-kitchen-assignment]');
+    if (!input) return;
+    input.closest('.kitchen-assignment-card')?.classList.toggle('selected', input.checked);
+  }
+
+  async function linkRecipeToKitchen(recipe, kitchen, allowCopy = true) {
+    if (
+      !currentUser ||
+      !recipe?.id ||
+      recipe.ownerUid !== currentUser.uid ||
+      kitchen?.type !== 'shared' ||
+      !(kitchen.memberIds || []).includes(currentUser.uid)
+    ) {
+      throw new Error('not-authorized-to-link');
+    }
+    if ((recipe.sharedKitchenIds || []).includes(kitchen.id)) return false;
+
+    const kitchenEditorUids = Object.entries(kitchen.memberRoles || {})
+      .filter(([, role]) => role === 'owner' || role === 'admin')
+      .map(([uid]) => uid);
+    const memberUids = [...new Set(kitchen.memberIds || [])]
+      .filter(uid => uid && uid !== recipe.ownerUid);
+    if (memberUids.length > 450) throw new Error('kitchen-too-large');
+
+    if (!IS_LOCAL_V2_MOCK_PREVIEW) {
+      const batch = db.batch();
+      const recipeUpdate = {
+        sharedKitchenIds: firebase.firestore.FieldValue.arrayUnion(kitchen.id),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+      if (kitchenEditorUids.length) {
+        recipeUpdate.editorUids =
+          firebase.firestore.FieldValue.arrayUnion(...kitchenEditorUids);
+      }
+      batch.update(db.collection('recipes').doc(recipe.id), recipeUpdate);
+      batch.update(db.collection('kitchens').doc(kitchen.id), {
+        recipeIds: firebase.firestore.FieldValue.arrayUnion(recipe.id),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      memberUids.forEach(uid => {
+        batch.set(
+          db.collection('users').doc(uid).collection('recipeAccess').doc(recipe.id),
+          {
+            recipeId: recipe.id,
+            active: true,
+            allowCopy,
+            grantKind: 'kitchen',
+            kitchenId: kitchen.id,
+            grantedByUid: currentUser.uid,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
+      });
+      await batch.commit();
+    }
+
+    recipe.sharedKitchenIds = [...new Set([...(recipe.sharedKitchenIds || []), kitchen.id])];
+    recipe.editorUids = [...new Set([...(recipe.editorUids || []), ...kitchenEditorUids])];
+    kitchen.recipeIds = [...new Set([...(kitchen.recipeIds || []), recipe.id])];
+    return true;
+  }
+
+  async function linkRecipeToKitchens(recipe, kitchenIds, options = {}) {
+    const requestedIds = [...new Set(kitchenIds || [])];
+    const kitchensById = new Map(assignableSharedKitchens().map(kitchen => [kitchen.id, kitchen]));
+    const result = { linkedIds: [], failedIds: [] };
+    for (const kitchenId of requestedIds) {
+      const kitchen = kitchensById.get(kitchenId);
+      if (!kitchen) {
+        result.failedIds.push(kitchenId);
+        continue;
+      }
+      try {
+        const linked = await linkRecipeToKitchen(
+          recipe,
+          kitchen,
+          options.allowCopy !== false
+        );
+        if (linked) result.linkedIds.push(kitchenId);
+      } catch (error) {
+        console.error('Recipe kitchen link failed:', kitchenId, error);
+        result.failedIds.push(kitchenId);
+      }
+    }
+    return result;
+  }
+
+  function openRecipeKitchensModal(recipeId) {
+    const recipe = recipes.find(item => item.id === recipeId);
+    if (!recipe || !currentUser || recipe.ownerUid !== currentUser.uid) {
+      showToast('רק בעלי המתכון יכולים לקשר אותו למטבח נוסף', 'error');
+      return;
+    }
+
+    const linkedKitchenIds = new Set(recipe.sharedKitchenIds || []);
+    const sharedKitchens = assignableSharedKitchens();
+    document.getElementById('recipe-kitchens-recipe-id').value = recipe.id;
+    document.getElementById('recipe-kitchens-description').textContent =
+      `המתכון „${recipe.name}” יישאר בבעלותך. חברי המטבחים שייבחרו יקבלו גישה לאותו מתכון.`;
+    recipeKitchenOptions.innerHTML = sharedKitchens.map(kitchen => {
+      const linked = linkedKitchenIds.has(kitchen.id);
+      return kitchenAssignmentCard(kitchen, {
+        prefix: 'link-kitchen',
+        checked: linked,
+        disabled: linked,
+        caption: linked ? 'כבר מקושר' : 'אפשר לקשר עכשיו'
+      });
+    }).join('');
+
+    const availableCount = sharedKitchens.filter(kitchen => !linkedKitchenIds.has(kitchen.id)).length;
+    document.getElementById('recipe-kitchens-empty').hidden = availableCount > 0;
+    document.getElementById('recipe-kitchens-submit').disabled = availableCount === 0;
+    recipeKitchensModal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeRecipeKitchensModal() {
+    recipeKitchensModal.classList.remove('active');
+    recipeKitchensForm.reset();
+    if (!document.querySelector('.modal.active')) document.body.style.overflow = '';
+  }
+
+  async function saveRecipeKitchenLinks(event) {
+    event.preventDefault();
+    const recipeId = document.getElementById('recipe-kitchens-recipe-id').value;
+    const recipe = recipes.find(item => item.id === recipeId);
+    if (!recipe || recipe.ownerUid !== currentUser?.uid) return;
+
+    const kitchenIds = selectedKitchenAssignmentIds(recipeKitchenOptions);
+    if (!kitchenIds.length) {
+      showToast('בחרו לפחות מטבח נוסף אחד', 'info');
+      return;
+    }
+    const submit = document.getElementById('recipe-kitchens-submit');
+    submit.disabled = true;
+    submit.querySelector('.btn-text').hidden = true;
+    submit.querySelector('.btn-loading').hidden = false;
+    const result = await linkRecipeToKitchens(recipe, kitchenIds);
+    submit.querySelector('.btn-text').hidden = false;
+    submit.querySelector('.btn-loading').hidden = true;
+    submit.disabled = false;
+
+    if (result.linkedIds.length) {
+      closeRecipeKitchensModal();
+      renderV2Chrome();
+      renderTagFilters();
+      renderRecipes();
+      openRecipe(recipe.id);
+    }
+    showToast(
+      result.failedIds.length
+        ? `המתכון קושר ל־${result.linkedIds.length} מטבחים; חלק מהקישורים לא נשמרו`
+        : `המתכון קושר ל־${result.linkedIds.length} מטבחים`,
+      result.failedIds.length ? 'info' : 'success'
+    );
   }
 
   function resolveKitchenTarget(rawTarget) {
@@ -1760,27 +1986,10 @@
         if (policy.targetType === 'kitchen' && policy.targetId) {
           const kitchen = userKitchens.find(item => item.id === policy.targetId);
           if (!kitchen) continue;
-          const kitchenEditorUids = Object.entries(kitchen.memberRoles || {})
-            .filter(([, role]) => role === 'owner' || role === 'admin')
-            .map(([uid]) => uid);
-          const recipeUpdate = {
-            sharedKitchenIds: firebase.firestore.FieldValue.arrayUnion(kitchen.id)
-          };
-          if (kitchenEditorUids.length) {
-            recipeUpdate.editorUids =
-              firebase.firestore.FieldValue.arrayUnion(...kitchenEditorUids);
-          }
-          await db.collection('recipes').doc(recipe.id).update(recipeUpdate);
-          await db.collection('kitchens').doc(kitchen.id).update({
-            recipeIds: firebase.firestore.FieldValue.arrayUnion(recipe.id),
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          const result = await linkRecipeToKitchens(recipe, [kitchen.id], {
+            allowCopy: policy.permissions?.allowCopy !== false
           });
-          await writeAccessGrants(
-            [recipe.id],
-            kitchen.memberIds || [],
-            policy.id,
-            policy.permissions?.allowCopy !== false
-          );
+          if (result.failedIds.length) throw new Error('future-kitchen-link-failed');
         } else if (policy.targetUid) {
           await writeAccessGrants(
             [recipe.id],
@@ -1844,30 +2053,16 @@
       });
 
       if (kitchenTarget) {
-        const batch = db.batch();
-        const kitchenEditorUids = Object.entries(kitchenTarget.memberRoles || {})
-          .filter(([, role]) => role === 'owner' || role === 'admin')
-          .map(([uid]) => uid);
-        recipeIds.forEach(recipeId => {
-          batch.update(db.collection('recipes').doc(recipeId), {
-            sharedKitchenIds: firebase.firestore.FieldValue.arrayUnion(kitchenTarget.id),
-            editorUids: firebase.firestore.FieldValue.arrayUnion(...kitchenEditorUids),
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        const failedRecipeIds = [];
+        for (const recipeId of recipeIds) {
+          const recipe = recipes.find(item => item.id === recipeId);
+          if (!recipe) continue;
+          const result = await linkRecipeToKitchens(recipe, [kitchenTarget.id], {
+            allowCopy
           });
-        });
-        if (recipeIds.length) {
-          batch.update(db.collection('kitchens').doc(kitchenTarget.id), {
-            recipeIds: firebase.firestore.FieldValue.arrayUnion(...recipeIds),
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
-          await batch.commit();
+          if (result.failedIds.length) failedRecipeIds.push(recipeId);
         }
-        await writeAccessGrants(
-          recipeIds,
-          kitchenTarget.memberIds || [],
-          policyRef.id,
-          allowCopy
-        );
+        if (failedRecipeIds.length) throw new Error('kitchen-link-failed');
       } else if (target.targetUid) {
         await writeAccessGrants(recipeIds, [target.targetUid], policyRef.id, allowCopy);
       } else {
@@ -2766,7 +2961,10 @@
             recipes = data.recipes;
             applyLocalV2PreviewMetadata();
             isOfflineMode = true;
-            canEdit = false; // Disable editing in offline mode
+            canEdit = IS_LOCAL_V2_MOCK_PREVIEW
+              ? Boolean(userProfile?.onboardingComplete)
+              : false; // Real offline fallback remains read-only.
+            updateEditButtonsVisibility();
             showOfflineBanner();
             renderTagFilters();
             renderRecipes();
@@ -3217,7 +3415,7 @@
     const libraryMatch = !COOKBOOK_V2_ENABLED || CookbookV2Core.recipeMatchesLibrary(
       recipe,
       {
-        scope: currentLibraryScope,
+        scope: 'all',
         uid: currentUser?.uid,
         legacyOwnerTag: currentUser ? EMAIL_TO_TAG[currentUser.email] : null,
         favoriteIds,
@@ -3808,13 +4006,19 @@
       }
       contentHtml += `
         <div class="recipe-v2-actions">
-          ${recipeCanEdit ? `
+          ${isOwner ? `
             <button
               type="button"
               class="recipe-v2-action"
               data-action="share-recipe"
               data-recipe-id="${escapeHtml(recipe.id)}"
             >שיתוף</button>
+            <button
+              type="button"
+              class="recipe-v2-action recipe-kitchen-link-action"
+              data-action="link-recipe-kitchens"
+              data-recipe-id="${escapeHtml(recipe.id)}"
+            >קישור למטבחים</button>
           ` : ''}
           ${!isOwner && canCopyRecipeNow(recipe) ? `
             <button
@@ -4384,6 +4588,7 @@
       return;
     }
     resetImportState();
+    renderAddRecipeKitchenOptions();
     addModal.classList.add('active');
     document.body.style.overflow = 'hidden';
   }
@@ -4466,6 +4671,7 @@
     submitBtn.disabled = true;
 
     try {
+      let kitchenLinkResult = { linkedIds: [], failedIds: [] };
       const autoTags = Array.isArray(formData.tags)
         ? [...new Set(formData.tags)]
         : autoTagRecipe({
@@ -4511,6 +4717,7 @@
           ownerUid: currentUser.uid,
           homeKitchenId: userProfile.personalKitchenId,
           sharedKitchenIds: [],
+          editorUids: [],
           visibility: 'private',
           author: {
             uid: currentUser.uid,
@@ -4550,6 +4757,9 @@
         }
       }
 
+      if (COOKBOOK_V2_ENABLED && formData.kitchenIds?.length) {
+        kitchenLinkResult = await linkRecipeToKitchens(newRecipe, formData.kitchenIds);
+      }
       if (COOKBOOK_V2_ENABLED) await applyFutureSharePoliciesToRecipe(newRecipe);
 
       // Update local state
@@ -4558,7 +4768,12 @@
       renderTagFilters();
       renderRecipes();
 
-      showToast('המתכון נוסף בהצלחה!', 'success');
+      showToast(
+        kitchenLinkResult.failedIds.length
+          ? 'המתכון נשמר במטבח האישי, אבל לא כל קישורי המטבחים הושלמו'
+          : 'המתכון נוסף בהצלחה!',
+        kitchenLinkResult.failedIds.length ? 'info' : 'success'
+      );
       closeAddModal();
     } catch (error) {
       console.error('Add recipe failed:', error);
@@ -5455,6 +5670,7 @@
         : [...importSelectedTags, tagId];
       renderImportTagSelector();
     });
+    addRecipeKitchenOptions?.addEventListener('change', updateKitchenAssignmentCard);
 
     // Form submit
     addRecipeForm.addEventListener('submit', async (e) => {
@@ -5511,6 +5727,7 @@
         };
       }
 
+      formData.kitchenIds = selectedKitchenAssignmentIds(addRecipeKitchenOptions);
       await addRecipe(formData);
     });
 
@@ -5531,6 +5748,10 @@
           closeTranslationEditModal();
         } else if (deleteModal.classList.contains('active')) {
           deleteModal.classList.remove('active');
+        } else if (recipeKitchensModal.classList.contains('active')) {
+          closeRecipeKitchensModal();
+        } else if (shareRecipeModal.classList.contains('active')) {
+          closeShareRecipeModal();
         } else if (addModal.classList.contains('active')) {
           closeAddModal();
         } else if (modal.classList.contains('active')) {
@@ -5577,6 +5798,8 @@
         toggleCookingRecipe(btn.dataset.recipeId);
       } else if (action === 'share-recipe') {
         openShareRecipeModal(btn.dataset.recipeId);
+      } else if (action === 'link-recipe-kitchens') {
+        openRecipeKitchensModal(btn.dataset.recipeId);
       } else if (action === 'copy-recipe') {
         copyRecipeToPersonalKitchen(btn.dataset.recipeId);
       } else if (action === 'set-recipe-language') {
@@ -5752,16 +5975,6 @@
     });
 
     if (COOKBOOK_V2_ENABLED) {
-      libraryToolbar.addEventListener('click', (e) => {
-        const button = e.target.closest('[data-library-scope]');
-        if (!button) return;
-        currentLibraryScope = button.dataset.libraryScope;
-        selectedLibraryKitchenIds = new Set();
-        renderV2Chrome();
-        renderTagFilters();
-        renderRecipes();
-      });
-
       libraryKitchenPills?.addEventListener('click', (e) => {
         const button = e.target.closest('[data-kitchen-filter]');
         if (!button) return;
@@ -5774,7 +5987,6 @@
         } else {
           selectedLibraryKitchenIds.add(kitchenId);
         }
-        currentLibraryScope = 'all';
         renderV2Chrome();
         renderTagFilters();
         renderRecipes();
@@ -5820,7 +6032,6 @@
           openInviteKitchenModal(action.dataset.kitchenId);
         } else if (action.dataset.action === 'open-kitchen') {
           selectedLibraryKitchenIds = new Set([action.dataset.kitchenId]);
-          currentLibraryScope = 'all';
           closeAuthModal();
           renderV2Chrome();
           renderTagFilters();
@@ -5857,6 +6068,16 @@
       document.getElementById('share-recipe-cancel').addEventListener('click', closeShareRecipeModal);
       shareRecipeModal.addEventListener('click', (e) => {
         if (e.target === shareRecipeModal) closeShareRecipeModal();
+      });
+
+      recipeKitchensForm.addEventListener('submit', saveRecipeKitchenLinks);
+      recipeKitchenOptions.addEventListener('change', updateKitchenAssignmentCard);
+      document.getElementById('recipe-kitchens-close')
+        .addEventListener('click', closeRecipeKitchensModal);
+      document.getElementById('recipe-kitchens-cancel')
+        .addEventListener('click', closeRecipeKitchensModal);
+      recipeKitchensModal.addEventListener('click', (e) => {
+        if (e.target === recipeKitchensModal) closeRecipeKitchensModal();
       });
     }
   }
@@ -6511,9 +6732,6 @@
       publicIntroSignin?.replaceChildren(actionText);
       if (actionIcon) publicIntroSignin.append(actionIcon);
     }
-    document.querySelector('[data-library-scope="all"]')?.replaceChildren(copy.all);
-    document.querySelector('[data-library-scope="mine"]')?.replaceChildren(copy.mine);
-    document.querySelector('[data-library-scope="shared"]')?.replaceChildren(copy.shared);
     document.querySelector('.kitchen-filter-label')?.replaceChildren(copy.kitchens);
     document.querySelector('#owner-filter .tags-filter-label')?.replaceChildren(copy.ownerFilter);
     document.querySelector('.attribute-filter .tags-filter-label')?.replaceChildren(copy.filterTags);

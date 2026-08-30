@@ -57,7 +57,7 @@
           crossorigin="anonymous"></script>
   <!-- Firebase Storage removed - requires paid plan -->
 
-  <link rel="stylesheet" href="styles.css?v=9693edec">
+  <link rel="stylesheet" href="styles.css?v=a188ab59">
 </head>
 <body>
   <div class="app-container">
@@ -116,11 +116,6 @@
 
     <!-- Personal library scopes (Cookbook v2) -->
     <section class="library-toolbar" id="library-toolbar" aria-label="בחירת ספרייה" hidden>
-      <div class="library-switcher" role="group" aria-label="הצגת מתכונים">
-        <button type="button" class="library-scope active" data-library-scope="all" aria-pressed="true">הכול</button>
-        <button type="button" class="library-scope" data-library-scope="mine" aria-pressed="false">המטבח שלי</button>
-        <button type="button" class="library-scope" data-library-scope="shared" aria-pressed="false">שותף איתי</button>
-      </div>
       <div class="kitchen-filter" aria-labelledby="kitchen-filter-label">
         <span class="kitchen-filter-label" id="kitchen-filter-label">מטבחים</span>
         <div class="kitchen-filter-pills" id="library-kitchen-pills" role="group" aria-label="סינון לפי מטבחים">
@@ -137,7 +132,7 @@
     <!-- Owner and attribute filters -->
     <div class="tags-filter" id="tags-filter">
       <section class="owner-filter" id="owner-filter" aria-labelledby="owner-filter-label" hidden>
-        <div class="tags-filter-label" id="owner-filter-label">במטבח של:</div>
+        <div class="tags-filter-label" id="owner-filter-label">מתכונים של:</div>
         <div class="owner-filter-pills" id="owner-filter-pills" role="group" aria-label="סינון לפי בעלי המתכון"></div>
       </section>
       <div class="attribute-filter">
@@ -339,6 +334,20 @@
                   <span>אפשר לשנות לפני השמירה</span>
                 </div>
                 <div class="import-tags-selector" id="import-tags-selector"></div>
+              </div>
+
+              <div class="form-group kitchen-assignment-field" id="add-recipe-kitchens-field" hidden>
+                <div class="section-label-row">
+                  <label id="add-recipe-kitchens-label">באילו מטבחים לשמור?</label>
+                  <span>אפשר לבחור כמה</span>
+                </div>
+                <p class="field-hint">המתכון נשאר בבעלותך ונשמר תמיד גם במטבח האישי שלך.</p>
+                <div
+                  class="kitchen-assignment-grid"
+                  id="add-recipe-kitchen-options"
+                  role="group"
+                  aria-labelledby="add-recipe-kitchens-label"
+                ></div>
               </div>
 
               <div class="form-group">
@@ -812,6 +821,37 @@
       </div>
     </div>
 
+    <!-- Link an owned recipe to shared kitchens -->
+    <div class="modal" id="recipe-kitchens-modal" aria-labelledby="recipe-kitchens-title">
+      <div class="modal-content compact-modal-content kitchen-link-modal-content">
+        <button class="modal-close" id="recipe-kitchens-close" type="button" aria-label="סגירה">&times;</button>
+        <div class="modal-body">
+          <span class="account-eyebrow">אותו מתכון, עוד מטבחים</span>
+          <h2 class="modal-title" id="recipe-kitchens-title">קישור למטבחים נוספים</h2>
+          <p class="modal-subtitle" id="recipe-kitchens-description"></p>
+          <form id="recipe-kitchens-form">
+            <input type="hidden" id="recipe-kitchens-recipe-id">
+            <div
+              class="kitchen-assignment-grid"
+              id="recipe-kitchen-options"
+              role="group"
+              aria-label="בחירת מטבחים נוספים"
+            ></div>
+            <p class="kitchen-assignment-empty" id="recipe-kitchens-empty" hidden>
+              המתכון כבר מקושר לכל המטבחים המשותפים שלך.
+            </p>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" id="recipe-kitchens-cancel">ביטול</button>
+              <button type="submit" class="btn btn-primary" id="recipe-kitchens-submit">
+                <span class="btn-text">קישור למטבחים</span>
+                <span class="btn-loading" hidden>מקשר…</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
     <!-- Settings Modal -->
     <div class="modal" id="settings-modal">
       <div class="modal-content settings-modal-content">
@@ -940,6 +980,6 @@
   <script src="import-config.js?v=dc2de91e"></script>
   <script src="cooking-workspace-core.js?v=0ae85342"></script>
   <script src="cookbook-v2-core.js?v=d73b5f95"></script>
-  <script src="app.js?v=fc4722e2"></script>
+  <script src="app.js?v=0424b4e6"></script>
 </body>
 </html>

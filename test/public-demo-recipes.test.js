@@ -175,3 +175,30 @@ test('chef tags stay stored but are not rendered as attribute filters', () => {
   assert.match(source, /tagsEditor\.innerHTML = ATTRIBUTE_TAGS\.map/);
   assert.match(source, /const recipeTags = \(recipe\.tags \|\| autoTagRecipe\(recipe\)\)[\s\S]*?CHEF_TAG_IDS\.has/);
 });
+
+test('kitchen filtering is consolidated into one multi-select rail', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const source = readFileSync('app.js', 'utf8');
+  const styles = readFileSync('styles.css', 'utf8');
+
+  assert.doesNotMatch(html, /class="library-switcher"/);
+  assert.doesNotMatch(source, /currentLibraryScope/);
+  assert.doesNotMatch(styles, /\.library-switcher/);
+  assert.match(html, /id="library-kitchen-pills"/);
+  assert.match(html, /id="owner-filter-label">מתכונים של:/);
+  assert.match(source, /ownerFilter: 'מתכונים של:'/);
+});
+
+test('new and existing owner recipes can be assigned to shared kitchens', () => {
+  const html = readFileSync('index.html', 'utf8');
+  const source = readFileSync('app.js', 'utf8');
+  const rules = readFileSync('firestore.rules', 'utf8');
+
+  assert.match(html, /id="add-recipe-kitchen-options"/);
+  assert.match(html, /id="recipe-kitchens-modal"/);
+  assert.match(source, /function linkRecipeToKitchens\(/);
+  assert.match(source, /data-action="link-recipe-kitchens"/);
+  assert.match(source, /grantKind: 'kitchen'/);
+  assert.match(rules, /ownerKitchenLinkIsValid/);
+  assert.match(rules, /validRecipeOwnerLinkUpdate/);
+});

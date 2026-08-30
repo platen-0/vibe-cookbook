@@ -174,6 +174,29 @@ service cloud.firestore {
                resource.data.get('sharePermissions', {});
     }
 
+    function ownerKitchenLinkIsValid(recipeId) {
+      let previousKitchenIds = resource.data.get('sharedKitchenIds', []);
+      let nextKitchenIds = request.resource.data.get('sharedKitchenIds', []);
+      let addedKitchenIds = nextKitchenIds.removeAll(previousKitchenIds);
+      return nextKitchenIds == previousKitchenIds ||
+             (
+               previousKitchenIds is list &&
+               nextKitchenIds is list &&
+               nextKitchenIds.hasAll(previousKitchenIds) &&
+               nextKitchenIds.size() == previousKitchenIds.size() + 1 &&
+               addedKitchenIds.size() == 1 &&
+               getAfter(
+                 /databases/$(database)/documents/kitchens/$(addedKitchenIds[0])
+               ).data.type == 'shared' &&
+               request.auth.uid in getAfter(
+                 /databases/$(database)/documents/kitchens/$(addedKitchenIds[0])
+               ).data.memberIds &&
+               recipeId in getAfter(
+                 /databases/$(database)/documents/kitchens/$(addedKitchenIds[0])
+               ).data.get('recipeIds', [])
+             );
+    }
+
     match /recipes/{recipeId} {
       // Ownerless legacy documents are never public. Verified migration editors
       // retain read access only so an administrator can finish a repair.
@@ -197,7 +220,10 @@ service cloud.firestore {
                        request.resource.data.tags is list &&
                        humanTextPrecedenceIsPreserved() &&
                        (
-                         ownsRecipeData(resource.data) ||
+                         (
+                           ownsRecipeData(resource.data) &&
+                           ownerKitchenLinkIsValid(recipeId)
+                         ) ||
                          recipeAccessControlIsUnchanged()
                        );
 
@@ -476,6 +502,36 @@ service cloud.firestore {
                ]);
       }
 
+      function requesterOwnsLinkedRecipe(recipeId) {
+        let linkedRecipe = getAfter(
+          /databases/$(database)/documents/recipes/$(recipeId)
+        ).data;
+        return linkedRecipe.ownerUid == request.auth.uid &&
+               kitchenId in linkedRecipe.get('sharedKitchenIds', []);
+      }
+
+      function validRecipeOwnerLinkUpdate() {
+        let previousRecipeIds = resource.data.get('recipeIds', []);
+        let nextRecipeIds = request.resource.data.get('recipeIds', []);
+        let addedRecipeIds = nextRecipeIds.removeAll(previousRecipeIds);
+        return signedIn() &&
+               request.auth.uid in resource.data.memberIds &&
+               resource.data.type == 'shared' &&
+               previousRecipeIds is list &&
+               nextRecipeIds is list &&
+               nextRecipeIds.hasAll(previousRecipeIds) &&
+               nextRecipeIds.size() == previousRecipeIds.size() + 1 &&
+               addedRecipeIds.size() == 1 &&
+               requesterOwnsLinkedRecipe(addedRecipeIds[0]) &&
+               request.resource.data.ownerUid == resource.data.ownerUid &&
+               resource.data.ownerUid in request.resource.data.memberIds &&
+               request.resource.data.memberRoles[resource.data.ownerUid] == 'owner' &&
+               request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                 'recipeIds',
+                 'updatedAt'
+               ]);
+      }
+
       function validMemberRemoval() {
         let removedUids =
           resource.data.memberIds.removeAll(request.resource.data.memberIds);
@@ -522,6 +578,7 @@ service cloud.firestore {
       allow get, list: if signedIn() && request.auth.uid in resource.data.memberIds;
       allow create: if validNewKitchen();
       allow update: if validRecipeIndexUpdate() ||
+                       validRecipeOwnerLinkUpdate() ||
                        validPersonalKitchenRepair() ||
                        validInvitationJoin() ||
                        validApprovedAccessRequestJoin() ||
