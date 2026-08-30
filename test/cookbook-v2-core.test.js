@@ -21,6 +21,19 @@ test('profile onboarding requires both username and first name', () => {
   assert.deepEqual(Object.keys(invalid.errors).sort(), ['firstName', 'username']);
 });
 
+test('kitchen recipe grants stay inside the Firestore Rules batch-call budget', () => {
+  const recipeIds = Array.from({ length: 217 }, (_, index) => `recipe-${index}`);
+  const chunks = Core.chunkKitchenRecipeGrantIds([
+    ...recipeIds,
+    recipeIds[0]
+  ]);
+
+  assert.equal(Core.KITCHEN_GRANT_BATCH_SIZE, 6);
+  assert.equal(chunks.length, 37);
+  assert.equal(chunks.every(chunk => chunk.length <= 6), true);
+  assert.deepEqual(chunks.flat(), recipeIds);
+});
+
 test('external URLs allow only HTTP(S) and social hosts require exact domain boundaries', () => {
   assert.equal(Core.normalizeHttpUrl('javascript:alert(1)'), '');
   assert.equal(Core.normalizeHttpUrl('data:text/html,<script>alert(1)</script>'), '');

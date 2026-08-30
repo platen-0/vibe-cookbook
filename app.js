@@ -88,6 +88,7 @@
   let recipeAccess = new Map();
   let hiddenDemoRecipeIds = new Set();
   let pendingInvitations = [];
+  let processingInvitationIds = new Set();
   let pendingAccessRequests = [];
   let privateImageUrls = new Map();
   let privateImageRefreshKey = '';
@@ -698,6 +699,7 @@
     recipeAccessIds = new Set();
     recipeAccess = new Map();
     pendingInvitations = [];
+    processingInvitationIds = new Set();
     pendingAccessRequests = [];
     hiddenDemoRecipeIds = new Set();
     personalRecipeOverrides = new Map();
@@ -1193,8 +1195,8 @@
             <span>מאת @${escapeHtml(invitation.inviterUsername || 'משתמש')}</span>
           </div>
           <div class="account-invitation-actions">
-            <button type="button" data-action="decline-invitation" data-invitation-id="${escapeHtml(invitation.id)}">דחייה</button>
-            <button type="button" data-action="accept-invitation" data-invitation-id="${escapeHtml(invitation.id)}">אישור</button>
+            <button type="button" data-action="decline-invitation" data-invitation-id="${escapeHtml(invitation.id)}" ${processingInvitationIds.has(invitation.id) ? 'disabled' : ''}>דחייה</button>
+            <button type="button" data-action="accept-invitation" data-invitation-id="${escapeHtml(invitation.id)}" ${processingInvitationIds.has(invitation.id) ? 'disabled' : ''}>אישור</button>
           </div>
         </div>
       `).join('');
@@ -1647,26 +1649,47 @@
 
   async function claimJoinedKitchenRecipes(recipeIds, kitchenId, invitationId) {
     if (!currentUser || !recipeIds?.length) return;
-    const writes = recipeIds.map(recipeId => ({
-      ref: db.collection('users').doc(currentUser.uid)
-        .collection('recipeAccess').doc(recipeId),
-      data: {
-        recipeId,
-        active: true,
-        allowCopy: true,
-        grantKind: 'kitchen',
-        kitchenId,
-        invitationId,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      }
-    }));
-    for (let index = 0; index < writes.length; index += 400) {
+    const recipeIdChunks = CookbookV2Core.chunkKitchenRecipeGrantIds(recipeIds);
+    for (const recipeIdChunk of recipeIdChunks) {
       const batch = db.batch();
-      writes.slice(index, index + 400).forEach(write => {
-        batch.set(write.ref, write.data, { merge: true });
+      recipeIdChunk.forEach(recipeId => {
+        batch.set(
+          db.collection('users').doc(currentUser.uid)
+            .collection('recipeAccess').doc(recipeId),
+          {
+            recipeId,
+            active: true,
+            allowCopy: true,
+            grantKind: 'kitchen',
+            kitchenId,
+            invitationId,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
       });
       await batch.commit();
     }
+  }
+
+  async function declineDuplicateKitchenInvitations(acceptedInvitation) {
+    const duplicates = pendingInvitations.filter(invitation =>
+      invitation.id !== acceptedInvitation.id &&
+      invitation.type === 'kitchen' &&
+      invitation.kitchenId === acceptedInvitation.kitchenId
+    );
+    const results = await Promise.allSettled(duplicates.map(invitation =>
+      db.collection('invitations').doc(invitation.id).update({
+        status: 'declined',
+        declinedByUid: currentUser.uid,
+        declinedAt: firebase.firestore.FieldValue.serverTimestamp()
+      })
+    ));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        console.warn('Duplicate kitchen invitation cleanup failed:', duplicates[index].id, result.reason);
+      }
+    });
   }
 
   async function applyFutureSharePoliciesToRecipe(recipe) {
@@ -1825,26 +1848,27 @@
 
   async function acceptInvitation(invitationId) {
     const invitation = pendingInvitations.find(item => item.id === invitationId);
-    if (!invitation || !currentUser) return;
+    if (!invitation || !currentUser || processingInvitationIds.has(invitationId)) return;
+    processingInvitationIds.add(invitationId);
+    renderV2Chrome();
+    let kitchenJoinCommitted = false;
     try {
       if (invitation.type === 'kitchen') {
         const kitchenRef = db.collection('kitchens').doc(invitation.kitchenId);
-        await db.runTransaction(async transaction => {
-          const kitchenSnapshot = await transaction.get(kitchenRef);
-          if (!kitchenSnapshot.exists) throw new Error('missing-kitchen');
-          const kitchen = kitchenSnapshot.data();
-          transaction.update(kitchenRef, {
-            memberIds: [...new Set([...(kitchen.memberIds || []), currentUser.uid])],
-            [`memberRoles.${currentUser.uid}`]: invitation.role === 'admin' ? 'admin' : 'member',
-            lastAcceptedInvitationId: invitationId,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
-          transaction.update(db.collection('invitations').doc(invitationId), {
-            status: 'accepted',
-            acceptedByUid: currentUser.uid,
-            acceptedAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
+        const joinBatch = db.batch();
+        joinBatch.update(kitchenRef, {
+          memberIds: firebase.firestore.FieldValue.arrayUnion(currentUser.uid),
+          [`memberRoles.${currentUser.uid}`]: invitation.role === 'admin' ? 'admin' : 'member',
+          lastAcceptedInvitationId: invitationId,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         });
+        joinBatch.update(db.collection('invitations').doc(invitationId), {
+          status: 'accepted',
+          acceptedByUid: currentUser.uid,
+          acceptedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        await joinBatch.commit();
+        kitchenJoinCommitted = true;
         const joinedKitchen = await kitchenRef.get();
         if (
           invitation.role === 'admin' &&
@@ -1862,6 +1886,7 @@
           invitation.kitchenId,
           invitationId
         );
+        await declineDuplicateKitchenInvitations(invitation);
         await loadRecipesFromFirestore();
         renderTagFilters();
         renderRecipes();
@@ -1889,7 +1914,15 @@
       showToast('ההזמנה אושרה', 'success');
     } catch (error) {
       console.error('Invitation acceptance failed:', error);
-      showToast('לא הצלחנו לאשר את ההזמנה', 'error');
+      showToast(
+        kitchenJoinCommitted
+          ? 'הצטרפת למטבח, אבל סנכרון המתכונים לא הושלם. נסו לרענן.'
+          : 'לא הצלחנו לאשר את ההזמנה',
+        'error'
+      );
+    } finally {
+      processingInvitationIds.delete(invitationId);
+      renderV2Chrome();
     }
   }
 

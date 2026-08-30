@@ -603,6 +603,7 @@ test('an invited user can atomically join with exactly the invited role', async 
   });
 
   const db = authed('outsider');
+  await assertFails(getDoc(doc(db, 'kitchens/schreiber')));
   const batch = writeBatch(db);
   batch.update(doc(db, 'kitchens/schreiber'), {
     memberIds: arrayUnion('outsider'),
@@ -627,6 +628,94 @@ test('an invited user can atomically join with exactly the invited role', async 
     }
   ));
   await assertSucceeds(getDoc(doc(db, 'recipes/shared_recipe')));
+});
+
+test('a verified email target can accept a kitchen invitation without a pre-join read', async () => {
+  await environment.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'invitations/email_join_invite'), {
+      type: 'kitchen',
+      title: 'שרייבר',
+      kitchenId: 'schreiber',
+      kitchenName: 'שרייבר',
+      role: 'member',
+      targetUid: null,
+      targetEmail: 'outsider@example.com',
+      inviterUid: 'admin',
+      status: 'pending'
+    });
+  });
+
+  const db = authed('outsider');
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'kitchens/schreiber'), {
+    memberIds: arrayUnion('outsider'),
+    'memberRoles.outsider': 'member',
+    lastAcceptedInvitationId: 'email_join_invite'
+  });
+  batch.update(doc(db, 'invitations/email_join_invite'), {
+    status: 'accepted',
+    acceptedByUid: 'outsider'
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('an invited user can claim a full 217-recipe kitchen in rule-safe batches', async () => {
+  const recipeIds = Array.from({ length: 217 }, (_, index) => `bulk_recipe_${index}`);
+  await environment.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await Promise.all(recipeIds.map(recipeId => setDoc(doc(db, `recipes/${recipeId}`), {
+      name: recipeId,
+      ownerUid: 'tal',
+      homeKitchenId: 'personal_tal',
+      visibility: 'private',
+      sharedKitchenIds: ['schreiber'],
+      editorUids: ['tal', 'admin'],
+      tags: ['tal']
+    })));
+    await updateDoc(doc(db, 'kitchens/schreiber'), { recipeIds });
+    await setDoc(doc(db, 'invitations/bulk_join_invite'), {
+      type: 'kitchen',
+      title: 'שרייבר',
+      kitchenId: 'schreiber',
+      kitchenName: 'שרייבר',
+      role: 'member',
+      targetUid: 'outsider',
+      targetEmail: null,
+      inviterUid: 'admin',
+      status: 'pending'
+    });
+  });
+
+  const db = authed('outsider');
+  const joinBatch = writeBatch(db);
+  joinBatch.update(doc(db, 'kitchens/schreiber'), {
+    memberIds: arrayUnion('outsider'),
+    'memberRoles.outsider': 'member',
+    lastAcceptedInvitationId: 'bulk_join_invite'
+  });
+  joinBatch.update(doc(db, 'invitations/bulk_join_invite'), {
+    status: 'accepted',
+    acceptedByUid: 'outsider'
+  });
+  await assertSucceeds(joinBatch.commit());
+
+  for (let index = 0; index < recipeIds.length; index += 6) {
+    const grantBatch = writeBatch(db);
+    recipeIds.slice(index, index + 6).forEach(recipeId => {
+      grantBatch.set(doc(db, `users/outsider/recipeAccess/${recipeId}`), {
+        recipeId,
+        active: true,
+        allowCopy: true,
+        grantKind: 'kitchen',
+        kitchenId: 'schreiber',
+        invitationId: 'bulk_join_invite'
+      });
+    });
+    await assertSucceeds(grantBatch.commit());
+  }
+
+  await assertSucceeds(getDoc(doc(db, `recipes/${recipeIds[0]}`)));
+  await assertSucceeds(getDoc(doc(db, `recipes/${recipeIds.at(-1)}`)));
 });
 
 test('an invited user cannot alter existing member roles while joining', async () => {

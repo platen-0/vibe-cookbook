@@ -114,3 +114,19 @@ test('startup waits for auth and batches accessible recipe reads', () => {
   );
   assert.match(source, /index \+= 30/);
 });
+
+test('kitchen invitation acceptance never reads the private kitchen before joining', () => {
+  const source = readFileSync('app.js', 'utf8');
+  const start = source.indexOf('async function acceptInvitation');
+  const end = source.indexOf('async function declineInvitation', start);
+  const acceptanceSource = source.slice(start, end);
+
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(acceptanceSource, /transaction\.get\(kitchenRef\)/);
+  assert.match(
+    acceptanceSource,
+    /memberIds: firebase\.firestore\.FieldValue\.arrayUnion\(currentUser\.uid\)/
+  );
+  assert.match(acceptanceSource, /await joinBatch\.commit\(\)/);
+  assert.match(source, /CookbookV2Core\.chunkKitchenRecipeGrantIds\(recipeIds\)/);
+});

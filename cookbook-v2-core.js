@@ -14,6 +14,10 @@
   const VALID_KITCHEN_ROLES = new Set(['owner', 'admin', 'member']);
   const VALID_LIBRARY_SCOPES = new Set(['all', 'mine', 'shared', 'favorites', 'kitchen']);
   const VALID_SHARE_SCOPES = new Set(['recipe', 'category', 'tag', 'all']);
+  // A kitchen-access grant currently evaluates at most three Firestore Rules
+  // document lookups. Six writes keep a batch below Firestore's 20-call cap
+  // even when none of those lookups are cached between writes.
+  const KITCHEN_GRANT_BATCH_SIZE = 6;
 
   function normalizeText(value) {
     return String(value || '').normalize('NFKC').trim();
@@ -75,6 +79,15 @@
 
   function normalizeStringList(value) {
     return [...new Set((Array.isArray(value) ? value : []).filter(Boolean).map(String))];
+  }
+
+  function chunkKitchenRecipeGrantIds(recipeIds) {
+    const normalizedIds = normalizeStringList(recipeIds);
+    const chunks = [];
+    for (let index = 0; index < normalizedIds.length; index += KITCHEN_GRANT_BATCH_SIZE) {
+      chunks.push(normalizedIds.slice(index, index + KITCHEN_GRANT_BATCH_SIZE));
+    }
+    return chunks;
   }
 
   function normalizeHttpUrl(value) {
@@ -294,6 +307,7 @@
     RECIPE_SCHEMA_VERSION,
     USERNAME_MIN_LENGTH,
     USERNAME_MAX_LENGTH,
+    KITCHEN_GRANT_BATCH_SIZE,
     normalizeUsername,
     validateUsername,
     normalizeFirstName,
@@ -301,6 +315,7 @@
     personalKitchenId,
     normalizeHttpUrl,
     hostnameMatches,
+    chunkKitchenRecipeGrantIds,
     normalizeRecipe,
     canViewRecipe,
     canEditRecipe,
