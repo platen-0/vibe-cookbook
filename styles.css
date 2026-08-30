@@ -5690,14 +5690,57 @@ html[dir="rtl"] .public-intro-action svg {
   position: relative;
   z-index: 4;
   width: min(100% - 48px, 1120px);
-  margin: 18px auto 6px;
+  margin: 24px auto 6px;
   padding: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0;
+  gap: 14px;
 }
 
+.library-switcher {
+  width: min(100%, 440px);
+  padding: 4px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  border-radius: 19px;
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-control);
+}
+
+.library-scope {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 650 0.86rem/1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: color, background-color, box-shadow, scale;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.library-scope:hover {
+  color: var(--text-color);
+}
+
+.library-scope:active {
+  scale: 0.96;
+}
+
+.library-scope.active {
+  color: var(--text-color);
+  background: var(--card-bg);
+  box-shadow:
+    0 0 0 1px rgba(40, 36, 31, 0.05),
+    0 2px 9px rgba(40, 36, 31, 0.08);
+}
+
+.library-scope:focus-visible,
 .kitchen-filter-pill:focus-visible,
 .owner-filter-pill:focus-visible,
 .favorite-button:focus-visible,
@@ -5713,8 +5756,8 @@ html[dir="rtl"] .public-intro-action svg {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 10px 0;
-  border-block: 1px solid color-mix(in srgb, var(--text-color) 8%, transparent);
+  padding: 13px 0;
+  border-top: 1px solid color-mix(in srgb, var(--text-color) 8%, transparent);
 }
 
 .kitchen-filter-label {
@@ -5736,7 +5779,7 @@ html[dir="rtl"] .public-intro-action svg {
 
 .kitchen-filter-pill,
 .owner-filter-pill {
-  min-height: 36px;
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -5765,9 +5808,17 @@ html[dir="rtl"] .public-intro-action svg {
 }
 
 .kitchen-filter-pill.active {
-  color: var(--cream);
-  border-color: var(--espresso);
-  background: var(--espresso);
+  color: #fffaf2;
+  border-color: #87432f;
+  background: #87432f;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 6px 18px rgba(83, 35, 23, 0.2);
+}
+
+.kitchen-filter-pill.active:hover {
+  color: #fffaf2;
+  border-color: #87432f;
 }
 
 .kitchen-filter-dot,
@@ -5781,7 +5832,7 @@ html[dir="rtl"] .public-intro-action svg {
 }
 
 .kitchen-filter-pill.active .kitchen-filter-dot {
-  background: var(--gold-light);
+  background: #ffd2b3;
   box-shadow: none;
 }
 
@@ -6610,6 +6661,7 @@ html.dark-mode .favorite-button {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
+html.dark-mode .library-switcher,
 html.dark-mode .kitchen-filter-pill,
 html.dark-mode .owner-filter-pill {
   box-shadow: var(--shadow-control);
@@ -6690,6 +6742,15 @@ html.dark-mode .editorial-check {
     gap: 10px;
   }
 
+  .library-switcher {
+    width: 100%;
+  }
+
+  .library-scope {
+    padding-inline: 10px;
+    font-size: 0.8rem;
+  }
+
   .kitchen-filter {
     width: 100%;
     display: grid;
@@ -6718,7 +6779,7 @@ html.dark-mode .editorial-check {
   .kitchen-filter-pill,
   .owner-filter-pill {
     flex: 0 0 auto;
-    min-height: 42px;
+    min-height: 44px;
     scroll-snap-align: start;
   }
 
@@ -6779,6 +6840,12 @@ html.dark-mode .editorial-check {
 }
 
 @media (max-width: 430px) {
+  .library-scope {
+    padding-inline: 7px;
+    font-size: 0.75rem;
+    letter-spacing: -0.025em;
+  }
+
   .account-kitchen-item,
   .account-invitation-item {
     grid-template-columns: 1fr;
@@ -6806,6 +6873,7 @@ html.dark-mode .editorial-check {
 
 @media (prefers-reduced-motion: reduce) {
   .public-intro-action,
+  .library-scope,
   .kitchen-filter-pill,
   .owner-filter-pill,
   .kitchen-assignment-card,

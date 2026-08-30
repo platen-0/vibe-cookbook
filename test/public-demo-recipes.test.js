@@ -176,17 +176,30 @@ test('chef tags stay stored but are not rendered as attribute filters', () => {
   assert.match(source, /const recipeTags = \(recipe\.tags \|\| autoTagRecipe\(recipe\)\)[\s\S]*?CHEF_TAG_IDS\.has/);
 });
 
-test('kitchen filtering is consolidated into one multi-select rail', () => {
+test('relationship scope and kitchen names are independent filters', () => {
   const html = readFileSync('index.html', 'utf8');
   const source = readFileSync('app.js', 'utf8');
   const styles = readFileSync('styles.css', 'utf8');
 
-  assert.doesNotMatch(html, /class="library-switcher"/);
-  assert.doesNotMatch(source, /currentLibraryScope/);
-  assert.doesNotMatch(styles, /\.library-switcher/);
+  assert.match(html, /class="library-switcher"/);
+  assert.match(html, /data-library-scope="all"[\s\S]*?>הכול</);
+  assert.match(html, /data-library-scope="mine"[\s\S]*?>שלי</);
+  assert.match(html, /data-library-scope="shared"[\s\S]*?>שותף איתי</);
+  assert.match(source, /let currentLibraryScope = 'all'/);
+  assert.match(source, /scope: currentLibraryScope/);
+  assert.match(styles, /\.library-switcher/);
   assert.match(html, /id="library-kitchen-pills"/);
+  assert.match(html, /id="kitchen-filter-label">לפי מטבח</);
   assert.match(html, /id="owner-filter-label">מתכונים של:/);
   assert.match(source, /ownerFilter: 'מתכונים של:'/);
+  assert.match(
+    styles,
+    /\.kitchen-filter-pill\.active \{[\s\S]*?color: #fffaf2;[\s\S]*?background: #87432f;/
+  );
+  assert.doesNotMatch(
+    source,
+    /selectedLibraryKitchenIds\.add\(kitchenId\);\s*currentLibraryScope = 'all'/
+  );
 });
 
 test('new and existing owner recipes can be assigned to shared kitchens', () => {

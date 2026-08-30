@@ -57,7 +57,7 @@
           crossorigin="anonymous"></script>
   <!-- Firebase Storage removed - requires paid plan -->
 
-  <link rel="stylesheet" href="styles.css?v=a188ab59">
+  <link rel="stylesheet" href="styles.css?v=eb365b50">
 </head>
 <body>
   <div class="app-container">
@@ -116,8 +116,13 @@
 
     <!-- Personal library scopes (Cookbook v2) -->
     <section class="library-toolbar" id="library-toolbar" aria-label="בחירת ספרייה" hidden>
+      <div class="library-switcher" role="group" aria-label="היקף המתכונים">
+        <button type="button" class="library-scope active" data-library-scope="all" aria-pressed="true">הכול</button>
+        <button type="button" class="library-scope" data-library-scope="mine" aria-pressed="false">שלי</button>
+        <button type="button" class="library-scope" data-library-scope="shared" aria-pressed="false">שותף איתי</button>
+      </div>
       <div class="kitchen-filter" aria-labelledby="kitchen-filter-label">
-        <span class="kitchen-filter-label" id="kitchen-filter-label">מטבחים</span>
+        <span class="kitchen-filter-label" id="kitchen-filter-label">לפי מטבח</span>
         <div class="kitchen-filter-pills" id="library-kitchen-pills" role="group" aria-label="סינון לפי מטבחים">
           <button type="button" class="kitchen-filter-pill active" data-kitchen-filter="all" aria-pressed="true">כל המטבחים</button>
         </div>
@@ -980,6 +985,6 @@
   <script src="import-config.js?v=dc2de91e"></script>
   <script src="cooking-workspace-core.js?v=0ae85342"></script>
   <script src="cookbook-v2-core.js?v=d73b5f95"></script>
-  <script src="app.js?v=0424b4e6"></script>
+  <script src="app.js?v=f7706856"></script>
 </body>
 </html>

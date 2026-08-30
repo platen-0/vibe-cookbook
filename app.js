@@ -95,6 +95,7 @@
   let v2Unsubscribers = [];
   let recipeLoadRequestId = 0;
   let recipeReloadTimer = null;
+  let currentLibraryScope = 'all';
   let selectedLibraryKitchenIds = new Set();
   let selectedOwnerUids = new Set();
   let favoritesFilterActive = false;
@@ -263,9 +264,9 @@
       account: 'אזור אישי',
       search: 'חיפוש לפי שם, מרכיב או תגית...',
       all: 'הכול',
-      mine: 'המטבח שלי',
+      mine: 'שלי',
       shared: 'שותף איתי',
-      kitchens: 'מטבחים',
+      kitchens: 'לפי מטבח',
       allKitchens: 'כל המטבחים',
       allOwners: 'כולם',
       ownerFilter: 'מתכונים של:',
@@ -299,9 +300,9 @@
       account: 'My account',
       search: 'Search by name, ingredient, or tag…',
       all: 'All',
-      mine: 'My kitchen',
+      mine: 'Mine',
       shared: 'Shared with me',
-      kitchens: 'Kitchens',
+      kitchens: 'By kitchen',
       allKitchens: 'All kitchens',
       allOwners: 'Everyone',
       ownerFilter: 'Recipes by:',
@@ -733,6 +734,7 @@
     recipeAccess = new Map();
     pendingInvitations = [];
     processingInvitationIds = new Set();
+    currentLibraryScope = 'all';
     selectedLibraryKitchenIds = new Set();
     selectedOwnerUids = new Set();
     pendingAccessRequests = [];
@@ -804,6 +806,7 @@
     if (!COOKBOOK_V2_ENABLED) return;
     libraryToolbar.hidden = !user;
     if (!user) {
+      currentLibraryScope = 'all';
       selectedLibraryKitchenIds = new Set();
       selectedOwnerUids = new Set();
       favoritesFilterActive = false;
@@ -1121,6 +1124,12 @@
   function renderV2Chrome() {
     if (!COOKBOOK_V2_ENABLED) return;
     libraryToolbar.hidden = !currentUser || !userProfile?.onboardingComplete;
+
+    document.querySelectorAll('[data-library-scope]').forEach(button => {
+      const active = button.dataset.libraryScope === currentLibraryScope;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
 
     if (libraryKitchenPills) {
       const availableKitchens = userKitchens.filter(kitchen => kitchen.id);
@@ -3415,7 +3424,7 @@
     const libraryMatch = !COOKBOOK_V2_ENABLED || CookbookV2Core.recipeMatchesLibrary(
       recipe,
       {
-        scope: 'all',
+        scope: currentLibraryScope,
         uid: currentUser?.uid,
         legacyOwnerTag: currentUser ? EMAIL_TO_TAG[currentUser.email] : null,
         favoriteIds,
@@ -5975,6 +5984,16 @@
     });
 
     if (COOKBOOK_V2_ENABLED) {
+      libraryToolbar.addEventListener('click', (e) => {
+        const button = e.target.closest('[data-library-scope]');
+        if (!button) return;
+
+        currentLibraryScope = button.dataset.libraryScope;
+        renderV2Chrome();
+        renderTagFilters();
+        renderRecipes();
+      });
+
       libraryKitchenPills?.addEventListener('click', (e) => {
         const button = e.target.closest('[data-kitchen-filter]');
         if (!button) return;
@@ -5987,6 +6006,7 @@
         } else {
           selectedLibraryKitchenIds.add(kitchenId);
         }
+        // Relationship scope and kitchen names are independent, composable filters.
         renderV2Chrome();
         renderTagFilters();
         renderRecipes();
@@ -6032,6 +6052,7 @@
           openInviteKitchenModal(action.dataset.kitchenId);
         } else if (action.dataset.action === 'open-kitchen') {
           selectedLibraryKitchenIds = new Set([action.dataset.kitchenId]);
+          currentLibraryScope = 'all';
           closeAuthModal();
           renderV2Chrome();
           renderTagFilters();
@@ -6732,6 +6753,9 @@
       publicIntroSignin?.replaceChildren(actionText);
       if (actionIcon) publicIntroSignin.append(actionIcon);
     }
+    document.querySelector('[data-library-scope="all"]')?.replaceChildren(copy.all);
+    document.querySelector('[data-library-scope="mine"]')?.replaceChildren(copy.mine);
+    document.querySelector('[data-library-scope="shared"]')?.replaceChildren(copy.shared);
     document.querySelector('.kitchen-filter-label')?.replaceChildren(copy.kitchens);
     document.querySelector('#owner-filter .tags-filter-label')?.replaceChildren(copy.ownerFilter);
     document.querySelector('.attribute-filter .tags-filter-label')?.replaceChildren(copy.filterTags);
