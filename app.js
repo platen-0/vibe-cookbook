@@ -197,6 +197,7 @@
   const AVAILABLE_TAGS = [
     { id: 'tal', name: 'Tal', icon: '👩‍🍳', color: '#e91e63', alwaysShow: true },
     { id: 'einav', name: 'Einav', icon: '👩‍🍳', color: '#2196f3', alwaysShow: true },
+    { id: 'netta', name: 'Netta', icon: '👩‍🍳', color: '#0f766e', alwaysShow: true },
     { id: 'vegetarian', name: 'צמחוני', icon: '🥬', color: '#22c55e' },
     { id: 'vegan', name: 'טבעוני', icon: '🌱', color: '#16a34a' },
     { id: 'gluten-free', name: 'ללא גלוטן', icon: '🌾', color: '#eab308' },
@@ -238,6 +239,7 @@
   const ENGLISH_TAG_NAMES = {
     tal: 'Tal',
     einav: 'Einav',
+    netta: 'Netta',
     vegetarian: 'Vegetarian',
     vegan: 'Vegan',
     'gluten-free': 'Gluten-free',
@@ -343,6 +345,18 @@
     'taladani@gmail.com': 'tal',
     'egorlin@gmail.com': 'einav'
   };
+  const USERNAME_TO_CHEF_TAG = {
+    tal: 'tal',
+    einav: 'einav',
+    netta: 'netta'
+  };
+
+  function getCurrentChefTag() {
+    const username = CookbookV2Core.normalizeUsername(userProfile?.username || '');
+    return USERNAME_TO_CHEF_TAG[username] ||
+      (currentUser ? EMAIL_TO_TAG[currentUser.email] : null) ||
+      null;
+  }
 
   // DOM Elements
   const searchInput = document.getElementById('search-input');
@@ -4320,8 +4334,9 @@
           });
 
       // Add user-specific tag based on who is adding the recipe
-      if (currentUser && EMAIL_TO_TAG[currentUser.email]) {
-        const userTag = EMAIL_TO_TAG[currentUser.email];
+      const currentChefTag = getCurrentChefTag();
+      if (currentChefTag) {
+        const userTag = currentChefTag;
         if (!autoTags.includes(userTag)) {
           autoTags.unshift(userTag); // Add user tag at the beginning
         }
@@ -4460,7 +4475,7 @@
     selectedRecipeImage = null;
     currentFormTab = 'link';
 
-    const personTag = currentUser ? EMAIL_TO_TAG[currentUser.email] : null;
+    const personTag = getCurrentChefTag();
     importSelectedTags = personTag ? [personTag] : [];
 
     addModal.querySelectorAll('.form-tab').forEach(tab => {
@@ -4599,7 +4614,7 @@
       content: { text: draft.recipeText },
       notes: ''
     });
-    const personTag = currentUser ? EMAIL_TO_TAG[currentUser.email] : null;
+    const personTag = getCurrentChefTag();
     importSelectedTags = [...new Set([
       ...(personTag ? [personTag] : []),
       ...deterministicTags,
@@ -4750,7 +4765,7 @@
       }
     }
 
-    const personTag = currentUser ? EMAIL_TO_TAG[currentUser.email] : null;
+    const personTag = getCurrentChefTag();
     importSelectedTags = [...new Set([
       ...importSelectedTags,
       ...(personTag ? [personTag] : []),

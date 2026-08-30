@@ -130,3 +130,19 @@ test('kitchen invitation acceptance never reads the private kitchen before joini
   assert.match(acceptanceSource, /await joinBatch\.commit\(\)/);
   assert.match(source, /CookbookV2Core\.chunkKitchenRecipeGrantIds\(recipeIds\)/);
 });
+
+test('Netta has a visible chef label that is auto-applied by username', () => {
+  const source = readFileSync('app.js', 'utf8');
+
+  assert.match(
+    source,
+    /\{ id: 'netta', name: 'Netta', icon: '👩‍🍳',[\s\S]*?alwaysShow: true \}/
+  );
+  assert.match(source, /USERNAME_TO_CHEF_TAG = \{[\s\S]*?netta: 'netta'/);
+  assert.match(
+    source,
+    /function getCurrentChefTag\(\)[\s\S]*?normalizeUsername\(userProfile\?\.username/
+  );
+  assert.equal((source.match(/const personTag = getCurrentChefTag\(\);/g) || []).length, 3);
+  assert.match(source, /const currentChefTag = getCurrentChefTag\(\);/);
+});
