@@ -288,6 +288,7 @@
       sendFeedback: 'שליחת משוב',
       sendingFeedback: 'שולח…',
       feedbackSent: 'תודה, המשוב נשלח.',
+      feedbackPending: 'שליחת המשוב ממתינה להפעלה. אפשר להעתיק את ההודעה מכאן.',
       feedbackFailed: 'השליחה לא אושרה. אפשר לנסות שוב.',
       emptyFeedback: 'יש לכתוב הודעה לפני השליחה.',
       recipes: 'מתכונים',
@@ -338,6 +339,7 @@
       sendFeedback: 'Send feedback',
       sendingFeedback: 'Sending…',
       feedbackSent: 'Thanks, your feedback was sent.',
+      feedbackPending: 'Feedback delivery is awaiting activation. You can copy your message here.',
       feedbackFailed: 'Delivery could not be confirmed. Please try again.',
       emptyFeedback: 'Enter a message before sending.',
       recipes: 'recipes',
@@ -772,6 +774,7 @@
     feedbackSend.disabled = true;
     feedbackMessage.readOnly = true;
     feedbackStatus.textContent = ui('sendingFeedback');
+    let awaitingActivation = false;
     try {
       const response = await fetch(feedbackForm.action, {
         method: 'POST',
@@ -781,7 +784,12 @@
         signal: AbortSignal.timeout(60000)
       });
       const result = await response.json();
-      if (!response.ok || String(result.success) !== 'true' || /activat|confirm your email/i.test(result.message || '')) {
+      if (/needs activation|confirm your email/i.test(result.message || '')) {
+        awaitingActivation = true;
+        feedbackStatus.textContent = ui('feedbackPending');
+        return;
+      }
+      if (!response.ok || String(result.success) !== 'true') {
         throw new Error('Feedback delivery unconfirmed');
       }
       feedbackForm.reset();
@@ -789,7 +797,7 @@
     } catch {
       feedbackStatus.textContent = ui('feedbackFailed');
     } finally {
-      feedbackSend.disabled = false;
+      feedbackSend.disabled = awaitingActivation;
       feedbackMessage.readOnly = false;
     }
   }
