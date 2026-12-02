@@ -6232,6 +6232,27 @@ html[dir="rtl"] .public-intro-action svg {
   padding-top: 14px;
 }
 
+#feedback-form {
+  padding-block-start: 16px;
+}
+
+#feedback-form .form-group {
+  margin-bottom: 12px;
+}
+
+#feedback-status:not(:empty) {
+  margin-top: 10px;
+  color: var(--text-secondary);
+}
+
+#feedback-toggle {
+  text-align: start;
+}
+
+#feedback-toggle[aria-expanded="true"] > span:last-child {
+  transform: rotate(45deg);
+}
+
 .account-access-entry {
   width: 100%;
   min-height: 64px;

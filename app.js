@@ -282,6 +282,14 @@
       filterTags: 'תגיות נוספות:',
       favorites: 'מועדפים',
       addRecipe: 'הוסף מתכון',
+      feedback: 'משוב',
+      feedbackHint: 'דיווח על תקלה או הצעה לשיפור',
+      feedbackLabel: 'מה כדאי לתקן או להוסיף?',
+      sendFeedback: 'שליחת משוב',
+      sendingFeedback: 'שולח…',
+      feedbackSent: 'תודה, המשוב נשלח.',
+      feedbackFailed: 'השליחה לא אושרה. אפשר לנסות שוב.',
+      emptyFeedback: 'יש לכתוב הודעה לפני השליחה.',
       recipes: 'מתכונים',
       loadingRecipes: 'טוען מתכונים…',
       recipe: 'מתכון',
@@ -324,6 +332,14 @@
       filterTags: 'More tags:',
       favorites: 'Favorites',
       addRecipe: 'Add recipe',
+      feedback: 'Feedback',
+      feedbackHint: 'Report a bug or suggest a feature',
+      feedbackLabel: 'What should we fix or add?',
+      sendFeedback: 'Send feedback',
+      sendingFeedback: 'Sending…',
+      feedbackSent: 'Thanks, your feedback was sent.',
+      feedbackFailed: 'Delivery could not be confirmed. Please try again.',
+      emptyFeedback: 'Enter a message before sending.',
       recipes: 'recipes',
       loadingRecipes: 'Loading recipes…',
       recipe: 'Recipe',
@@ -413,6 +429,11 @@
   const translationTextInput = document.getElementById('translation-text');
   const translationSaveCanonical = document.getElementById('translation-save-canonical');
   const translationScopeChoice = document.getElementById('translation-scope-choice');
+  const feedbackForm = document.getElementById('feedback-form');
+  const feedbackToggle = document.getElementById('feedback-toggle');
+  const feedbackMessage = document.getElementById('feedback-message');
+  const feedbackStatus = document.getElementById('feedback-status');
+  const feedbackSend = document.getElementById('feedback-send');
   const settingsModal = document.getElementById('settings-modal');
   const settingsBtn = document.getElementById('settings-btn');
   const settingsModalClose = document.getElementById('settings-modal-close');
@@ -582,6 +603,12 @@
       auth.onAuthStateChanged(async (user) => {
         const initialEvent = isInitialAuthEvent;
         isInitialAuthEvent = false;
+        if (currentUser?.uid !== user?.uid) {
+          feedbackForm.reset();
+          feedbackForm.hidden = true;
+          feedbackStatus.textContent = '';
+          feedbackToggle.setAttribute('aria-expanded', 'false');
+        }
         currentUser = user;
         canEdit = user && ALLOWED_EDITORS.includes(user.email);
         userProfile = null;
@@ -731,6 +758,40 @@
   function closeAuthModal() {
     authModal.classList.remove('active');
     document.body.style.overflow = '';
+  }
+
+  async function sendFeedback(event) {
+    event.preventDefault();
+    if (!currentUser || feedbackSend.disabled) return;
+    const message = feedbackMessage.value.trim();
+    if (!message) {
+      feedbackStatus.textContent = ui('emptyFeedback');
+      feedbackMessage.focus();
+      return;
+    }
+    feedbackSend.disabled = true;
+    feedbackMessage.readOnly = true;
+    feedbackStatus.textContent = ui('sendingFeedback');
+    try {
+      const response = await fetch(feedbackForm.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'omit',
+        body: JSON.stringify({ _subject: 'Levashel feedback', message }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const result = await response.json();
+      if (!response.ok || String(result.success) !== 'true' || /activat|confirm your email/i.test(result.message || '')) {
+        throw new Error('Feedback delivery unconfirmed');
+      }
+      feedbackForm.reset();
+      feedbackStatus.textContent = ui('feedbackSent');
+    } catch {
+      feedbackStatus.textContent = ui('feedbackFailed');
+    } finally {
+      feedbackSend.disabled = false;
+      feedbackMessage.readOnly = false;
+    }
   }
 
   // Cookbook v2: user-bound recipes, personal libraries, and shared kitchens.
@@ -6087,6 +6148,12 @@
     // Auth modal
     authBtn.addEventListener('click', openAuthModal);
     authModalClose.addEventListener('click', closeAuthModal);
+    feedbackToggle.addEventListener('click', () => {
+      feedbackForm.hidden = !feedbackForm.hidden;
+      feedbackToggle.setAttribute('aria-expanded', String(!feedbackForm.hidden));
+      if (!feedbackForm.hidden) feedbackMessage.focus();
+    });
+    feedbackForm.addEventListener('submit', sendFeedback);
     googleSigninBtn.addEventListener('click', signInWithGoogle);
     publicIntroSignin?.addEventListener('click', signInWithGoogle);
     signoutBtn.addEventListener('click', signOut);
@@ -6850,6 +6917,9 @@
     });
 
     const copy = UI_COPY[appLanguage];
+    document.querySelectorAll('[data-feedback-copy]').forEach(element => {
+      element.textContent = copy[element.dataset.feedbackCopy];
+    });
     const eyebrow = document.querySelector('.header-eyebrow');
     const title = document.querySelector('.header-brand h1');
     if (eyebrow) eyebrow.textContent = copy.eyebrow;
