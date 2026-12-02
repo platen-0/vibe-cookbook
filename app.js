@@ -118,11 +118,14 @@
   let isInitialized = false;
   let isOfflineMode = false; // True when using fallback data (recipes.json)
   let importDraft = null;
+  let linkExtractionRequest = 0;
   let importScreenshots = [];
   let importSelectedTags = [];
   let importTagsTouched = false;
   let selectedRecipeImage = null;
   let recipeImageAnalysisRequest = 0;
+  let preparingRecipeImage = false;
+  let savingRecipe = false;
   let editingRecipeImage = null;
   let cookingWorkspace = CookingWorkspaceCore.normalizeWorkspace({});
   let cookingWorkspaceUnsubscribe = null;
@@ -392,6 +395,7 @@
   const addModalClose = document.getElementById('add-modal-close');
   const addRecipeBtn = document.getElementById('add-recipe-btn');
   const addRecipeForm = document.getElementById('add-recipe-form');
+  const recipeNameInput = document.getElementById('recipe-name');
   const cancelAddBtn = document.getElementById('cancel-add');
   const deleteModal = document.getElementById('delete-modal');
   const cancelDeleteBtn = document.getElementById('cancel-delete');
@@ -3838,7 +3842,11 @@
       } else if (localImagePath) {
         imageHtml = `<img src="${escapeHtml(localImagePath)}" alt="${escapeHtml(recipe.name || '')}" class="recipe-image" loading="lazy">`;
       } else {
-        imageHtml = `<div class="recipe-image placeholder">${escapeHtml(mainCat?.icon || subCat?.icon || '🍽️')}</div>`;
+        imageHtml = `<div class="recipe-image placeholder" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 27h38M8 27a16 16 0 0 1 32 0M22 10V8a2 2 0 0 1 4 0v2M7 33h34M12 38h24"/>
+          </svg>
+        </div>`;
       }
 
       return `
@@ -3865,7 +3873,7 @@
             ${originHtml}
             <div class="recipe-meta">
               <span class="recipe-tag type-${safeRecipeType}">${escapeHtml(ui(safeRecipeType) || type.label)}</span>
-              <span class="recipe-tag category-hierarchy">${escapeHtml(categoryDisplay)}</span>
+              ${categoryDisplay ? `<span class="recipe-tag category-hierarchy">${escapeHtml(categoryDisplay)}</span>` : ''}
             </div>
             ${tagHtml ? `<div class="recipe-tags">${tagHtml}</div>` : ''}
             ${provenanceHtml}
@@ -4762,6 +4770,7 @@
     const btnText = submitBtn.querySelector('.btn-text');
     const btnLoading = submitBtn.querySelector('.btn-loading');
 
+    savingRecipe = true;
     btnText.style.display = 'none';
     btnLoading.style.display = 'inline';
     submitBtn.disabled = true;
@@ -4878,7 +4887,8 @@
 
     btnText.style.display = 'inline';
     btnLoading.style.display = 'none';
-    submitBtn.disabled = false;
+    savingRecipe = false;
+    updateRecipeSaveButton();
   }
 
   // Detect video type from URL
@@ -4919,25 +4929,40 @@
     return 'desserts'; // default
   }
 
+  function cancelLinkExtraction() {
+    if (!analyzeRecipeBtn.disabled) return;
+    linkExtractionRequest++;
+    setAnalyzeLoading(false);
+    importProgress.hidden = true;
+  }
+
+  function selectImportTab(tabName) {
+    currentFormTab = tabName;
+    const linkTab = tabName === 'link';
+    document.getElementById('recipe-url').disabled = !linkTab;
+    if (!linkTab) cancelLinkExtraction();
+    addModal.querySelectorAll('.form-tab').forEach(tab => {
+      const active = tab.dataset.tab === tabName;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-pressed', String(active));
+    });
+    addModal.querySelectorAll('.form-tab-content').forEach(content => {
+      content.classList.toggle('active', content.dataset.tab === tabName);
+    });
+  }
+
   function resetImportState() {
+    preparingRecipeImage = false;
     recipeImageAnalysisRequest += 1;
+    linkExtractionRequest++;
     importDraft = null;
     importScreenshots = [];
     importTagsTouched = false;
     selectedRecipeImage = null;
-    currentFormTab = 'link';
+    selectImportTab('link');
 
     const personTag = getCurrentChefTag();
     importSelectedTags = personTag ? [personTag] : [];
-
-    addModal.querySelectorAll('.form-tab').forEach(tab => {
-      const isLink = tab.dataset.tab === 'link';
-      tab.classList.toggle('active', isLink);
-      tab.setAttribute('aria-selected', isLink ? 'true' : 'false');
-    });
-    addModal.querySelectorAll('.form-tab-content').forEach(content => {
-      content.classList.toggle('active', content.dataset.tab === 'link');
-    });
 
     importProgress.hidden = true;
     importReview.hidden = true;
@@ -4952,7 +4977,6 @@
     recipeImageInput.value = '';
     selectedImagePreview.hidden = true;
     document.getElementById('selected-image').removeAttribute('src');
-    setImportStep(1);
     setAnalyzeLoading(false);
     renderImportTagSelector();
   }
@@ -4964,10 +4988,8 @@
         type="button"
         class="import-tag-option ${importSelectedTags.includes(tag.id) ? 'selected' : ''}"
         data-tag="${escapeHtml(tag.id)}"
-        style="--tag-color: ${escapeHtml(tag.color)}"
         aria-pressed="${importSelectedTags.includes(tag.id)}"
       >
-        <span aria-hidden="true">${tag.icon}</span>
         ${escapeHtml(tag.name)}
       </button>
     `).join('');
@@ -5001,14 +5023,13 @@
       return;
     }
 
+    const requestId = ++linkExtractionRequest;
     setAnalyzeLoading(true);
     setImportProgress('קורא את המקור…', 'מאתר טקסט ותמונות');
-    importReview.hidden = true;
     importInlineNotice.hidden = true;
 
     try {
       const result = await callImporter('/extract', {
-        recipeId: recipe.id,
         url,
         socialText,
         screenshots: importScreenshots.map(item => item.dataUrl),
@@ -5022,6 +5043,7 @@
         }))
       });
 
+      if (requestId !== linkExtractionRequest) return;
       if (!result.draft) {
         updateSocialImportVisibility();
         socialImportHelper.hidden = false;
@@ -5029,23 +5051,27 @@
         return;
       }
 
-      importDraft = result.draft;
       applyImportDraft(result);
-      setImportStep(2);
+      importDraft = result.draft;
       showToast('הטיוטה מוכנה לבדיקה', 'success');
     } catch (error) {
+      if (requestId !== linkExtractionRequest) return;
       console.error('Smart import failed:', error);
       showImportNotice(error.message || 'החילוץ לא הצליח. אפשר לנסות שוב או להזין ידנית.');
       showToast(error.message || 'שגיאה בחילוץ המתכון', 'error');
     } finally {
-      setAnalyzeLoading(false);
-      importProgress.hidden = true;
+      if (requestId === linkExtractionRequest) {
+        setAnalyzeLoading(false);
+        importProgress.hidden = true;
+      }
     }
   }
 
   function applyImportDraft(result) {
     const draft = result.draft;
-    document.getElementById('recipe-name-link').value = draft.title || '';
+    if (!recipeNameInput.value.trim() || recipeNameInput.value === importDraft?.title) {
+      recipeNameInput.value = draft.title || '';
+    }
     document.getElementById('recipe-text-link').value = draft.recipeText || '';
     document.getElementById('import-confidence').textContent =
       draft.confidence >= 0.8 ? 'ביטחון גבוה' : draft.confidence >= 0.55 ? 'כדאי לעבור על הפרטים' : 'נדרשת בדיקה';
@@ -5127,6 +5153,9 @@
     const file = event.target.files?.[0];
     if (!file) return;
 
+    const requestId = ++recipeImageAnalysisRequest;
+    preparingRecipeImage = true;
+    updateRecipeSaveButton();
     try {
       const [image, analysisImage] = await Promise.all([
         compressImageFile(file, {
@@ -5140,6 +5169,7 @@
           quality: 0.9
         })
       ]);
+      if (requestId !== recipeImageAnalysisRequest) return;
       selectedRecipeImage = {
         dataUrl: image.dataUrl,
         sourceUrl: '',
@@ -5151,18 +5181,23 @@
         candidate.setAttribute('aria-pressed', 'false');
       });
       showSelectedImage(image.dataUrl, image.name, formatFileSize(image.bytes));
-      await analyzeUploadedRecipeImage(analysisImage, selectedRecipeImage);
+      await analyzeUploadedRecipeImage(analysisImage, selectedRecipeImage, requestId);
     } catch (error) {
+      if (requestId !== recipeImageAnalysisRequest) return;
       console.error('Image preparation failed:', error);
       recipeImageInput.value = '';
       showToast(error.message || 'לא הצלחנו להכין את התמונה', 'error');
+    } finally {
+      if (requestId === recipeImageAnalysisRequest) {
+        preparingRecipeImage = false;
+        updateRecipeSaveButton();
+      }
     }
   }
 
-  async function analyzeUploadedRecipeImage(analysisImage, selectedImage) {
+  async function analyzeUploadedRecipeImage(analysisImage, selectedImage, requestId) {
     if (!currentUser || !canEdit || !IMPORTER_URL) return;
 
-    const requestId = ++recipeImageAnalysisRequest;
     document.getElementById('selected-image-size').textContent = 'בודק אם יש בתמונה מתכון…';
 
     try {
@@ -5190,18 +5225,22 @@
     } catch (error) {
       if (requestId !== recipeImageAnalysisRequest || selectedRecipeImage !== selectedImage) return;
       console.error('Recipe image analysis failed:', error);
-      document.getElementById('selected-image-size').textContent = formatFileSize(selectedImage.bytes);
+      document.getElementById('selected-image-size').textContent = 'חילוץ הטקסט מהתמונה נכשל. אפשר להזין אותו ידנית.';
     }
   }
 
   function applyImageRecipeDraft(draft) {
-    const nameInput = document.getElementById(
-      currentFormTab === 'link' ? 'recipe-name-link' : 'recipe-name-text'
-    );
+    if (currentFormTab === 'link' && !document.getElementById('recipe-url').value.trim()) {
+      selectImportTab('text');
+    }
     const textInput = document.getElementById(
       currentFormTab === 'link' ? 'recipe-text-link' : 'recipe-text'
     );
-    if (!nameInput.value.trim()) nameInput.value = draft.title || '';
+    if (!recipeNameInput.value.trim()) recipeNameInput.value = draft.title || '';
+    if (currentFormTab === 'link') {
+      importReview.hidden = false;
+      document.getElementById('import-confidence').textContent = 'חולץ מתמונה';
+    }
     if (!textInput.value.trim()) textInput.value = draft.recipeText;
 
     if (draft.suggestedCategoryId) {
@@ -5225,7 +5264,6 @@
     ])];
     importTagsTouched = true;
     renderImportTagSelector();
-    setImportStep(2);
   }
 
   async function handleSocialScreenshots(event) {
@@ -5258,6 +5296,8 @@
   }
 
   function clearSelectedRecipeImage() {
+    preparingRecipeImage = false;
+    updateRecipeSaveButton();
     recipeImageAnalysisRequest += 1;
     selectedRecipeImage = null;
     recipeImageInput.value = '';
@@ -5475,8 +5515,14 @@
     return document.getElementById('recipe-category').selectedOptions[0]?.dataset.main || null;
   }
 
+  function updateRecipeSaveButton() {
+    document.getElementById('submit-add').disabled =
+      savingRecipe || preparingRecipeImage || analyzeRecipeBtn.disabled;
+  }
+
   function setAnalyzeLoading(isLoading) {
     analyzeRecipeBtn.disabled = isLoading;
+    updateRecipeSaveButton();
     analyzeRecipeBtn.querySelector('.analyze-label').hidden = isLoading;
     analyzeRecipeBtn.querySelector('.analyze-loading').hidden = !isLoading;
   }
@@ -5485,13 +5531,6 @@
     document.getElementById('import-progress-title').textContent = title;
     document.getElementById('import-progress-detail').textContent = detail;
     importProgress.hidden = false;
-  }
-
-  function setImportStep(step) {
-    addModal.querySelectorAll('.import-steps li').forEach((item, index) => {
-      item.classList.toggle('active', index + 1 === step);
-      item.classList.toggle('complete', index + 1 < step);
-    });
   }
 
   function showImportNotice(message) {
@@ -5710,34 +5749,20 @@
       if (e.target === addModal) closeAddModal();
     });
 
-    // Form tabs
     addModal.querySelectorAll('.form-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        addModal.querySelectorAll('.form-tab').forEach(t => {
-          t.classList.remove('active');
-          t.setAttribute('aria-selected', 'false');
-        });
-        addModal.querySelectorAll('.form-tab-content').forEach(c => c.classList.remove('active'));
-
-        tab.classList.add('active');
-        tab.setAttribute('aria-selected', 'true');
-        currentFormTab = tab.dataset.tab;
-        addModal.querySelector(`.form-tab-content[data-tab="${currentFormTab}"]`).classList.add('active');
-      });
+      tab.addEventListener('click', () => selectImportTab(tab.dataset.tab));
     });
 
     // Auto-categorize on name input
-    document.getElementById('recipe-name-link').addEventListener('input', (e) => {
+    recipeNameInput.addEventListener('input', (e) => {
       const category = autoCategorize(e.target.value);
       document.getElementById('recipe-category').value = category;
     });
 
-    document.getElementById('recipe-name-text').addEventListener('input', (e) => {
-      const category = autoCategorize(e.target.value);
-      document.getElementById('recipe-category').value = category;
+    document.getElementById('recipe-url').addEventListener('input', () => {
+      updateSocialImportVisibility();
+      cancelLinkExtraction();
     });
-
-    document.getElementById('recipe-url').addEventListener('input', updateSocialImportVisibility);
     analyzeRecipeBtn.addEventListener('click', analyzeNewRecipe);
     socialScreenshotsInput.addEventListener('change', handleSocialScreenshots);
     recipeImageInput.addEventListener('change', handleRecipeImage);
@@ -5772,11 +5797,12 @@
     addRecipeForm.addEventListener('submit', async (e) => {
       e.preventDefault();
 
+      if (document.getElementById('submit-add').disabled) return;
+      const name = recipeNameInput.value.trim();
       let formData;
 
       if (currentFormTab === 'link') {
         const url = document.getElementById('recipe-url').value.trim();
-        const name = document.getElementById('recipe-name-link').value.trim();
         const text = document.getElementById('recipe-text-link').value.trim();
 
         if (!url) {
@@ -5801,7 +5827,6 @@
           image: selectedRecipeImage
         };
       } else if (currentFormTab === 'text') {
-        const name = document.getElementById('recipe-name-text').value.trim();
         const text = document.getElementById('recipe-text').value.trim();
 
         if (!name || !text) {

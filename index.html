@@ -57,7 +57,7 @@
           crossorigin="anonymous"></script>
   <!-- Firebase Storage removed - requires paid plan -->
 
-  <link rel="stylesheet" href="styles.css?v=f976f9de">
+  <link rel="stylesheet" href="styles.css?v=a1cba9b6">
 </head>
 <body>
   <div class="app-container">
@@ -190,31 +190,25 @@
     </div>
 
     <!-- Smart Recipe Import Modal -->
-    <div class="modal" id="add-modal">
+    <div class="modal" id="add-modal" role="dialog" aria-modal="true" aria-labelledby="add-recipe-title">
       <div class="modal-content add-modal-content recipe-import-modal">
-        <button class="modal-close" id="add-modal-close">&times;</button>
+        <button class="modal-close" id="add-modal-close" aria-label="סגירה">&times;</button>
         <div class="modal-body">
           <header class="import-header">
-            <span class="import-eyebrow">דף חדש בספר</span>
-            <h2 class="modal-title">הוספת מתכון</h2>
-            <p class="modal-subtitle">מדביקים קישור או טקסט, בודקים את מה שחולץ — ורק אז שומרים.</p>
-            <ol class="import-steps" aria-label="שלבי הוספת מתכון">
-              <li class="active"><span>1</span> מקור</li>
-              <li><span>2</span> בדיקה</li>
-              <li><span>3</span> שמירה</li>
-            </ol>
+            <h2 class="modal-title" id="add-recipe-title">הוספת מתכון</h2>
           </header>
 
-          <div class="form-tabs import-tabs" role="tablist" aria-label="סוג מקור">
-            <button type="button" class="form-tab active" data-tab="link" role="tab" aria-selected="true">
-              חילוץ מקישור
-            </button>
-            <button type="button" class="form-tab" data-tab="text" role="tab" aria-selected="false">
-              הזנה ידנית
-            </button>
-          </div>
-
           <form id="add-recipe-form">
+            <div class="form-group">
+              <label for="recipe-name">שם המתכון</label>
+              <input type="text" id="recipe-name" placeholder="למשל: עוגת הלימון של סבתא" autocomplete="off" dir="auto">
+            </div>
+
+            <div class="form-tabs import-tabs" role="group" aria-label="סוג מקור">
+              <button type="button" class="form-tab active" data-tab="link" aria-pressed="true">חילוץ מקישור</button>
+              <button type="button" class="form-tab" data-tab="text" aria-pressed="false">הזנה ידנית</button>
+            </div>
+
             <!-- Link Tab -->
             <div class="form-tab-content active" data-tab="link">
               <section class="import-source-card">
@@ -263,17 +257,10 @@
 
               <section class="import-review" id="import-review" hidden>
                 <div class="import-review-heading">
-                  <div>
-                    <span class="import-eyebrow">טיוטה לבדיקה</span>
-                    <h3>מצאנו מתכון</h3>
-                  </div>
+                  <h3>בדיקת המתכון</h3>
                   <span class="confidence-badge" id="import-confidence"></span>
                 </div>
 
-                <div class="form-group">
-                  <label for="recipe-name-link">שם המתכון</label>
-                  <input type="text" id="recipe-name-link" placeholder="שם המתכון" autocomplete="off">
-                </div>
                 <div class="form-group">
                   <label for="recipe-text-link">תוכן המתכון</label>
                   <textarea id="recipe-text-link" rows="12" placeholder="המרכיבים ואופן ההכנה יופיעו כאן…"></textarea>
@@ -293,14 +280,6 @@
 
             <!-- Text Tab -->
             <div class="form-tab-content" data-tab="text">
-              <div class="manual-entry-intro">
-                <span aria-hidden="true">✎</span>
-                <p><strong>יש לך כבר את המתכון?</strong> אפשר לשמור אותו כמו שהוא ולהוסיף תמונה מהמכשיר.</p>
-              </div>
-              <div class="form-group">
-                <label for="recipe-name-text">שם המתכון</label>
-                <input type="text" id="recipe-name-text" placeholder="למשל: עוגת הלימון של סבתא">
-              </div>
               <div class="form-group">
                 <label for="recipe-text">תוכן המתכון</label>
                 <textarea id="recipe-text" rows="10" placeholder="מרכיבים, כמויות ואופן ההכנה…"></textarea>
@@ -988,6 +967,6 @@
   <script src="import-config.js?v=dc2de91e"></script>
   <script src="cooking-workspace-core.js?v=0ae85342"></script>
   <script src="cookbook-v2-core.js?v=e96c2d89"></script>
-  <script src="app.js?v=0045d382"></script>
+  <script src="app.js?v=10ddfc22"></script>
 </body>
 </html>

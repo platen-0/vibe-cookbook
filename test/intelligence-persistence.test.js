@@ -60,3 +60,16 @@ test('human text edits create append-only revisions with protection metadata', (
   assert.match(rules, /humanTextPrecedenceIsPreserved/);
   assert.match(rules, /allow update, delete: if false/);
 });
+
+test('new recipe extraction does not depend on a saved document', () => {
+  const source = readFileSync('app.js', 'utf8');
+  const start = source.indexOf('async function analyzeNewRecipe()');
+  const end = source.indexOf('function applyImportDraft(', start);
+  const extraction = source.slice(start, end);
+  assert.match(extraction, /callImporter\('\/extract', \{/);
+  assert.doesNotMatch(extraction, /\brecipeId\b|\brecipe\.id\b/);
+
+  const html = readFileSync('index.html', 'utf8');
+  const form = html.slice(html.indexOf('<form id="add-recipe-form">'));
+  assert.match(form.slice(0, form.indexOf('class="form-tab-content')), /<input[^>]+id="recipe-name"/);
+});
