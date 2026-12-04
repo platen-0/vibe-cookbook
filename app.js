@@ -102,6 +102,7 @@
   let privateImageRefreshKey = '';
   let v2Unsubscribers = [];
   let recipeLoadRequestId = 0;
+  let recipesLoadedAt = 0;
   let recipeReloadTimer = null;
   let currentLibraryScope = 'all';
   let selectedLibraryKitchenIds = new Set();
@@ -778,6 +779,7 @@
   // Signing in a shared screen: the screen shows a code, a signed-in person types it on their
   // phone, and the screen signs in as them. The server side is in worker/src/index.js.
   const SCREEN_POLL_MS = 8000; // the server allows 10 requests a minute
+  const SCREEN_REFRESH_MS = 5 * 60 * 1000;
   let screenSignInRun = 0;
 
   async function callScreenSignIn(path, body, token) {
@@ -802,6 +804,27 @@
     screenSignInRun += 1;
     document.getElementById('screen-signin-modal').classList.remove('active');
     document.body.style.overflow = '';
+  }
+
+  // The frame loads this page in the background and keeps it for hours, so that a swipe shows it at
+  // once. A code is only asked for when someone can see it, and the recipes are refreshed on return.
+  async function sharedScreenShown() {
+    if (document.hidden) return;
+    if (!currentUser && !screenSignInRun) openScreenSignIn();
+    if (isOfflineMode) {
+      // The background load failed and this is the built-in list.
+      window.location.reload();
+      return;
+    }
+    if (!recipesLoadedAt || Date.now() - recipesLoadedAt < SCREEN_REFRESH_MS) return;
+    try {
+      await loadRecipesFromFirestore();
+      renderTagFilters();
+      renderRecipes();
+    } catch (error) {
+      console.error('Refreshing the recipes on the screen failed:', error);
+      showStaleBanner();
+    }
   }
 
   async function openScreenSignIn() {
@@ -3142,7 +3165,10 @@
     // Query the correct viewer's library once instead of racing a public load
     // against the restored signed-in session.
     await initialAuthReady;
-    if (IS_SHARED_SCREEN && !currentUser) openScreenSignIn();
+    if (IS_SHARED_SCREEN) {
+      document.addEventListener('visibilitychange', sharedScreenShown);
+      if (!currentUser && !document.hidden) openScreenSignIn();
+    }
 
     // Try to load from localStorage cache first for instant display
     // Note: localStorage may not be available in private browsing mode
@@ -3377,6 +3403,7 @@
 
       if (!loadedRecipes.length) throw new Error('No accessible recipes in Firestore');
       recipes = loadedRecipes;
+      recipesLoadedAt = Date.now();
       applyLocalV2PreviewMetadata();
       console.log(`[Firestore] Loaded ${recipes.length} recipes`);
 
