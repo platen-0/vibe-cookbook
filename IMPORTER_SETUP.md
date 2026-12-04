@@ -124,6 +124,10 @@ screen**, and the screen signs in as them.
 - Waiting codes live in the `ScreenSignIns` Durable Object. Tests:
   `worker/test/screen-sign-in.test.js`.
 
+The screen doesn't use App Check: reCAPTCHA is too slow there and often refuses it. App Check is not
+enforced today, so nothing is lost. **Turning enforcement on would cut the screen off** until it gets
+another way to pass, such as tokens issued by the Worker to signed-in screens.
+
 That screen's browser is Chrome 106, which has no `color-mix()`. `old-browser-colors.js` fills it
 in there and does nothing in newer browsers. After changing `scripts/pre-commit`, copy it to
 `.git/hooks/` again.

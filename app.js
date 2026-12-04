@@ -2,6 +2,10 @@
 (function() {
   'use strict';
 
+  const URL_PARAMS = new URLSearchParams(window.location.search);
+  // Opened by a shared screen (the kitchen photo frame): levashel.com/?screen=1.
+  const IS_SHARED_SCREEN = URL_PARAMS.has('screen');
+
   // Firebase Configuration
   const firebaseConfig = {
     apiKey: "AIzaSyDawvg5dJ7FR6Qj5x4IuVSdcHtEP_QLPwE",
@@ -14,13 +18,18 @@
 
   // Initialize Firebase
   firebase.initializeApp(firebaseConfig);
-  const appCheck = firebase.appCheck();
-  appCheck.activate(
-    new firebase.appCheck.ReCaptchaEnterpriseProvider(
-      '6LcYkmYtAAAAADat0i_9Uy4zvLy7cuCiTMkN399r'
-    ),
-    true
-  );
+  // Not on the shared screen: reCAPTCHA keeps that slow frame busy for up to half a minute and then
+  // often refuses it, and by then Firestore has given up (10 seconds). Nothing requires App Check
+  // today; before enforcing it in Firebase, give the screen another way to pass
+  // (IMPORTER_SETUP.md, "Signing in a shared screen").
+  if (!IS_SHARED_SCREEN) {
+    firebase.appCheck().activate(
+      new firebase.appCheck.ReCaptchaEnterpriseProvider(
+        '6LcYkmYtAAAAADat0i_9Uy4zvLy7cuCiTMkN399r'
+      ),
+      true
+    );
+  }
   const db = firebase.firestore();
 
   // Fix for Safari/iOS PWA timeout issue
@@ -46,7 +55,6 @@
     /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) &&
     new URLSearchParams(window.location.search).has('cooking-preview')
   );
-  const URL_PARAMS = new URLSearchParams(window.location.search);
   const COOKBOOK_V2_ENABLED = Boolean(
     window.COOKBOOK_CONFIG?.features?.cookbookV2 ||
     (
@@ -54,8 +62,6 @@
       URL_PARAMS.has('v2-preview')
     )
   );
-  // Opened by a shared screen (the kitchen photo frame): levashel.com/?screen=1.
-  const IS_SHARED_SCREEN = URL_PARAMS.has('screen');
   const IS_LOCAL_V2_MOCK_PREVIEW = (
     /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) &&
     URL_PARAMS.has('v2-preview') &&
