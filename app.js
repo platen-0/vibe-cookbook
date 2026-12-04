@@ -54,6 +54,8 @@
       URL_PARAMS.has('v2-preview')
     )
   );
+  // Opened by a shared screen (the kitchen photo frame): levashel.com/?screen=1.
+  const IS_SHARED_SCREEN = URL_PARAMS.has('screen');
   const IS_LOCAL_V2_MOCK_PREVIEW = (
     /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) &&
     URL_PARAMS.has('v2-preview') &&
@@ -284,6 +286,25 @@
       addRecipe: 'הוסף מתכון',
       feedback: 'משוב',
       feedbackHint: 'דיווח על תקלה או הצעה לשיפור',
+      screenTitle: 'חיבור הספר למסך הזה',
+      screenSteps: 'בטלפון: פותחים את levashel.com, נכנסים לאזור האישי, בוחרים "חיבור מסך" ומקלידים את הקוד:',
+      screenLoading: 'מכין קוד…',
+      screenWaiting: 'הקוד תקף ל־10 דקות. המסך יתחבר לבד אחרי האישור בטלפון.',
+      screenExpired: 'הקוד פג תוקף.',
+      screenFailed: 'לא הצלחנו להתחבר. בודקים את האינטרנט ומנסים שוב.',
+      screenNewCode: 'קוד חדש',
+      screenConnected: 'המסך מחובר',
+      connectScreen: 'חיבור מסך',
+      connectScreenHint: 'פתיחת הספר שלך על מסך משותף בבית',
+      connectScreenWarning: 'מקלידים רק קוד שמופיע עכשיו על מסך שלך. כל מי שנמצא ליד המסך יוכל לראות ולערוך את המתכונים שלך. ההתנתקות היא מהמסך עצמו.',
+      connectScreenCode: 'הקוד שעל המסך',
+      connectScreenAction: 'חיבור המסך לחשבון שלי',
+      connectScreenBusy: 'מחבר…',
+      connectScreenDone: 'אושר. המסך יתחבר תוך כמה שניות.',
+      connectScreenInvalid: 'הקוד לא נכון. יש בו 8 אותיות וספרות.',
+      connectScreenExpired: 'הקוד לא נמצא או שפג תוקפו. אפשר לבקש קוד חדש במסך.',
+      connectScreenLimited: 'יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה.',
+      connectScreenFailed: 'החיבור לא הצליח. אפשר לנסות שוב.',
       feedbackLabel: 'מה כדאי לתקן או להוסיף?',
       sendFeedback: 'שליחת משוב',
       sendingFeedback: 'שולח…',
@@ -335,6 +356,25 @@
       addRecipe: 'Add recipe',
       feedback: 'Feedback',
       feedbackHint: 'Report a bug or suggest a feature',
+      screenTitle: 'Connect your recipe book to this screen',
+      screenSteps: 'On your phone: open levashel.com, go to My account, choose “Connect a screen” and type this code:',
+      screenLoading: 'Getting a code…',
+      screenWaiting: 'The code works for 10 minutes. This screen signs in by itself once you approve on your phone.',
+      screenExpired: 'This code has expired.',
+      screenFailed: 'That didn’t work. Check the internet connection and try again.',
+      screenNewCode: 'New code',
+      screenConnected: 'This screen is connected',
+      connectScreen: 'Connect a screen',
+      connectScreenHint: 'Open your recipe book on a shared screen at home',
+      connectScreenWarning: 'Only type a code you can see right now on your own screen. Anyone near that screen will be able to see and edit your recipes. You sign out on the screen itself.',
+      connectScreenCode: 'The code on the screen',
+      connectScreenAction: 'Connect it to my account',
+      connectScreenBusy: 'Connecting…',
+      connectScreenDone: 'Approved. The screen signs in within a few seconds.',
+      connectScreenInvalid: 'That code isn’t right. It has 8 letters and numbers.',
+      connectScreenExpired: 'That code wasn’t found or has expired. Ask the screen for a new one.',
+      connectScreenLimited: 'Too many tries. Try again in a minute.',
+      connectScreenFailed: 'Connecting didn’t work. You can try again.',
       feedbackLabel: 'What should we fix or add?',
       sendFeedback: 'Send feedback',
       sendingFeedback: 'Sending…',
@@ -729,7 +769,123 @@
     }
   }
 
+  // Signing in a shared screen: the screen shows a code, a signed-in person types it on their
+  // phone, and the screen signs in as them. The server side is in worker/src/index.js.
+  const SCREEN_POLL_MS = 8000; // the server allows 10 requests a minute
+  let screenSignInRun = 0;
+
+  async function callScreenSignIn(path, body, token) {
+    const response = await fetch(`${IMPORTER_URL}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify(body)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw Object.assign(new Error(result.error || `HTTP ${response.status}`), {
+        status: response.status
+      });
+    }
+    return result;
+  }
+
+  function closeScreenSignIn() {
+    screenSignInRun += 1;
+    document.getElementById('screen-signin-modal').classList.remove('active');
+    document.body.style.overflow = '';
+  }
+
+  async function openScreenSignIn() {
+    const run = ++screenSignInRun;
+    const isCurrent = () => run === screenSignInRun;
+    const codeElement = document.getElementById('screen-signin-code');
+    const status = document.getElementById('screen-signin-status');
+    const retry = document.getElementById('screen-signin-retry');
+    closeAuthModal();
+    document.getElementById('screen-signin-modal').classList.add('active');
+    document.body.style.overflow = 'hidden';
+    codeElement.textContent = '';
+    retry.hidden = true;
+    status.textContent = ui('screenLoading');
+
+    try {
+      const screen = await callScreenSignIn('/screen/start', {});
+      if (!isCurrent()) return;
+      const expiresAt = Date.now() + screen.expiresInSeconds * 1000;
+      codeElement.textContent = `${screen.code.slice(0, 4)}-${screen.code.slice(4)}`;
+      status.textContent = ui('screenWaiting');
+
+      while (Date.now() < expiresAt) {
+        await new Promise(resolve => setTimeout(resolve, SCREEN_POLL_MS));
+        if (!isCurrent()) return;
+        let result;
+        try {
+          result = await callScreenSignIn('/screen/claim', { code: screen.code, secret: screen.secret });
+        } catch (error) {
+          if (error.status === 404) break;
+          // A dropped connection or a busy moment: the code is still good, so ask again.
+          if (!error.status || error.status === 429 || error.status >= 500) {
+            console.error('Screen sign-in check failed, asking again:', error);
+            continue;
+          }
+          throw error;
+        }
+        if (!isCurrent()) return;
+        if (result.status !== 'approved') continue;
+        await auth.signInWithCustomToken(result.token);
+        closeScreenSignIn();
+        showToast(ui('screenConnected'), 'success');
+        return;
+      }
+      status.textContent = ui('screenExpired');
+    } catch (error) {
+      console.error('Screen sign-in failed:', error);
+      if (!isCurrent()) return;
+      status.textContent = ui('screenFailed');
+    }
+    codeElement.textContent = '';
+    retry.hidden = false;
+  }
+
+  async function connectScreen(event) {
+    event.preventDefault();
+    const input = document.getElementById('connect-screen-code');
+    const button = document.getElementById('connect-screen-send');
+    const status = document.getElementById('connect-screen-status');
+    if (!currentUser || button.disabled) return;
+    if (input.value.replace(/[\s-]/g, '').length !== 8) {
+      status.textContent = ui('connectScreenInvalid');
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    status.textContent = ui('connectScreenBusy');
+    try {
+      await callScreenSignIn('/screen/approve', { code: input.value }, await currentUser.getIdToken());
+      input.value = '';
+      status.textContent = ui('connectScreenDone');
+    } catch (error) {
+      console.error('Connecting a screen failed:', error);
+      status.textContent = ui(
+        error.status === 400 ? 'connectScreenInvalid'
+          : error.status === 404 || error.status === 409 ? 'connectScreenExpired'
+            : error.status === 429 ? 'connectScreenLimited'
+              : 'connectScreenFailed'
+      );
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function signInWithGoogle() {
+    // Google refuses to sign in inside the screen's browser.
+    if (IS_SHARED_SCREEN) {
+      openScreenSignIn();
+      return;
+    }
     try {
       const provider = new firebase.auth.GoogleAuthProvider();
       await auth.signInWithPopup(provider);
@@ -2980,6 +3136,7 @@
     // Query the correct viewer's library once instead of racing a public load
     // against the restored signed-in session.
     await initialAuthReady;
+    if (IS_SHARED_SCREEN && !currentUser) openScreenSignIn();
 
     // Try to load from localStorage cache first for instant display
     // Note: localStorage may not be available in private browsing mode
@@ -6162,6 +6319,17 @@
       if (!feedbackForm.hidden) feedbackMessage.focus();
     });
     feedbackForm.addEventListener('submit', sendFeedback);
+    const connectScreenToggle = document.getElementById('connect-screen-toggle');
+    const connectScreenForm = document.getElementById('connect-screen-form');
+    document.getElementById('connect-screen-section').hidden = IS_SHARED_SCREEN;
+    connectScreenToggle.addEventListener('click', () => {
+      connectScreenForm.hidden = !connectScreenForm.hidden;
+      connectScreenToggle.setAttribute('aria-expanded', String(!connectScreenForm.hidden));
+      if (!connectScreenForm.hidden) document.getElementById('connect-screen-code').focus();
+    });
+    connectScreenForm.addEventListener('submit', connectScreen);
+    document.getElementById('screen-signin-close').addEventListener('click', closeScreenSignIn);
+    document.getElementById('screen-signin-retry').addEventListener('click', openScreenSignIn);
     googleSigninBtn.addEventListener('click', signInWithGoogle);
     publicIntroSignin?.addEventListener('click', signInWithGoogle);
     signoutBtn.addEventListener('click', signOut);

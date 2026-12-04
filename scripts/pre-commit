@@ -5,7 +5,7 @@
 # Only run if relevant files are staged
 STAGED=$(git diff --cached --name-only)
 
-if echo "$STAGED" | grep -qE '^(app\.js|cooking-workspace-core\.js|cookbook-v2-core\.js|styles\.css|import-config\.js)$'; then
+if echo "$STAGED" | grep -qE '^(app\.js|cooking-workspace-core\.js|cookbook-v2-core\.js|old-browser-colors\.js|styles\.css|import-config\.js)$'; then
   # Compute short MD5 hashes of file contents
   JS_HASH=$(md5 -q app.js 2>/dev/null || md5sum app.js | cut -c1-32)
   JS_HASH=${JS_HASH:0:8}
@@ -22,12 +22,17 @@ if echo "$STAGED" | grep -qE '^(app\.js|cooking-workspace-core\.js|cookbook-v2-c
   V2_HASH=$(md5 -q cookbook-v2-core.js 2>/dev/null || md5sum cookbook-v2-core.js | cut -c1-32)
   V2_HASH=${V2_HASH:0:8}
 
+  COLORS_HASH=$(md5 -q old-browser-colors.js 2>/dev/null || md5sum old-browser-colors.js | cut -c1-32)
+  COLORS_HASH=${COLORS_HASH:0:8}
+
   # Update index.html with new hashes
   sed -i '' "s/app\.js?v=[a-zA-Z0-9]*/app.js?v=$JS_HASH/" index.html
   sed -i '' "s/styles\.css?v=[a-zA-Z0-9]*/styles.css?v=$CSS_HASH/" index.html
   sed -i '' "s/import-config\.js?v=[a-zA-Z0-9]*/import-config.js?v=$CONFIG_HASH/" index.html
   sed -i '' "s/cooking-workspace-core\.js?v=[a-zA-Z0-9]*/cooking-workspace-core.js?v=$COOKING_HASH/" index.html
   sed -i '' "s/cookbook-v2-core\.js?v=[a-zA-Z0-9]*/cookbook-v2-core.js?v=$V2_HASH/" index.html
+
+  sed -i '' "s/old-browser-colors\.js?v=[a-zA-Z0-9]*/old-browser-colors.js?v=$COLORS_HASH/" index.html
 
   # Stage the updated index.html
   git add index.html

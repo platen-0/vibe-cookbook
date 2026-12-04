@@ -20,6 +20,14 @@ const DEFAULT_EDITORS = [
   'egorlin@gmail.com'
 ];
 
+// Signing in a shared screen with a code. No vowels or look-alike characters.
+const SCREEN_CODE_ALPHABET = '23456789BCDFGHJKMNPQRSTVWXZ';
+const SCREEN_CODE_LENGTH = 8;
+const SCREEN_CODE_TTL_MS = 10 * 60 * 1_000;
+const SCREEN_CODES_MAX = 200;
+const FIREBASE_CUSTOM_TOKEN_AUDIENCE =
+  'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit';
+
 const rateBuckets = new Map();
 let firebaseKeysCache = { expiresAt: 0, keys: [] };
 
@@ -47,7 +55,8 @@ export default {
             imageStorageConfigured: Boolean(env.RECIPE_IMAGES || env.GITHUB_TOKEN),
             privateImageStorageConfigured: Boolean(
               env.RECIPE_IMAGES && env.IMAGE_SIGNING_SECRET
-            )
+            ),
+            screenSignInConfigured: Boolean(env.SCREEN_SIGN_INS && env.FIREBASE_SCREEN_SIGNER)
           },
           200,
           corsHeaders
@@ -62,8 +71,26 @@ export default {
         return servePrivateImage(request, env, corsHeaders);
       }
 
+      // The screen itself isn't signed in yet, so these two are limited by address.
+      if (
+        request.method === 'POST' &&
+        (url.pathname === '/screen/start' || url.pathname === '/screen/claim')
+      ) {
+        const address = request.headers.get('CF-Connecting-IP') || 'unknown';
+        await enforceRateLimit(`ip:${address}`, url.pathname, env);
+        const result = url.pathname === '/screen/start'
+          ? await startScreenSignIn(env)
+          : await claimScreenSignIn(await readJsonBody(request), env);
+        return jsonResponse(result, 200, corsHeaders);
+      }
+
       const user = await authorizeUser(request, env);
       await enforceRateLimit(user.sub, url.pathname, env);
+
+      if (request.method === 'POST' && url.pathname === '/screen/approve') {
+        const body = await readJsonBody(request);
+        return jsonResponse(await approveScreenSignIn(body, user, env), 200, corsHeaders);
+      }
 
       if (request.method === 'POST' && url.pathname === '/extract') {
         const body = await readJsonBody(request);
@@ -1638,6 +1665,176 @@ function decodeHtml(value) {
     .replace(/&gt;/gi, '>')
     .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)));
+}
+
+/*
+ * Signing in a shared screen (the kitchen photo frame). Google refuses to sign in inside
+ * embedded browsers, so the screen shows a short code, a signed-in person types it on their
+ * own phone, and the screen then receives a one-time Firebase token for that same person.
+ *
+ *  - The code alone gives nothing: collecting the token also needs a random secret that only
+ *    the screen that asked for the code knows (stored here only as a hash).
+ *  - A code lasts 10 minutes, can be approved once and collected once.
+ *  - People can only approve for their own account, and a screen can't approve another screen.
+ *  - Tokens carry `screen: true`, so security rules can tell a screen from a phone.
+ */
+function requireScreenSignIn(env) {
+  if (!env.SCREEN_SIGN_INS || !env.FIREBASE_SCREEN_SIGNER) {
+    throw new HttpError(503, 'Screen sign-in is not configured');
+  }
+}
+
+async function callScreenSignIns(env, action, payload) {
+  const stub = env.SCREEN_SIGN_INS.get(env.SCREEN_SIGN_INS.idFromName('all'));
+  const response = await stub.fetch(`https://screen-sign-ins/${action}`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  const result = await response.json();
+  if (!response.ok) throw new HttpError(response.status, result.error);
+  return result;
+}
+
+export function normalizeScreenCode(value) {
+  const code = String(value ?? '').slice(0, 40).toUpperCase().replace(/[\s-]/g, '');
+  const valid =
+    code.length === SCREEN_CODE_LENGTH &&
+    [...code].every((character) => SCREEN_CODE_ALPHABET.includes(character));
+  return valid ? code : '';
+}
+
+function createScreenCode() {
+  let code = '';
+  while (code.length < SCREEN_CODE_LENGTH) {
+    const [byte] = crypto.getRandomValues(new Uint8Array(1));
+    // Skip the uneven tail so every character is equally likely.
+    if (byte >= 256 - (256 % SCREEN_CODE_ALPHABET.length)) continue;
+    code += SCREEN_CODE_ALPHABET[byte % SCREEN_CODE_ALPHABET.length];
+  }
+  return code;
+}
+
+async function hashScreenSecret(secret) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  return bytesToBase64Url(new Uint8Array(digest));
+}
+
+async function startScreenSignIn(env) {
+  requireScreenSignIn(env);
+  const code = createScreenCode();
+  const secret = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  await callScreenSignIns(env, 'start', { code, secretHash: await hashScreenSecret(secret) });
+  return { code, secret, expiresInSeconds: SCREEN_CODE_TTL_MS / 1_000 };
+}
+
+async function approveScreenSignIn(body, user, env) {
+  requireScreenSignIn(env);
+  if (user.screen === true) {
+    throw new HttpError(403, 'A shared screen cannot connect another screen');
+  }
+  const code = normalizeScreenCode(body?.code);
+  if (!code) throw new HttpError(400, 'That is not a valid screen code');
+  return callScreenSignIns(env, 'approve', { code, uid: user.sub });
+}
+
+async function claimScreenSignIn(body, env) {
+  requireScreenSignIn(env);
+  const code = normalizeScreenCode(body?.code);
+  const secret = typeof body?.secret === 'string' ? body.secret : '';
+  if (!code || !secret || secret.length > 100) throw new HttpError(400, 'Invalid screen request');
+  const result = await callScreenSignIns(env, 'claim', {
+    code,
+    secretHash: await hashScreenSecret(secret)
+  });
+  if (result.status !== 'approved') return { status: 'pending' };
+  return { status: 'approved', token: await createScreenToken(result.uid, env) };
+}
+
+export async function createScreenToken(uid, env) {
+  const signer = JSON.parse(env.FIREBASE_SCREEN_SIGNER);
+  if (signer.project_id !== (env.FIREBASE_PROJECT_ID || 'vibe-cookbook')) {
+    throw new Error('The screen signer belongs to a different Firebase project');
+  }
+  const der = Uint8Array.from(
+    atob(signer.private_key.replace(/-----[^-]+-----|\s/g, '')),
+    (character) => character.charCodeAt(0)
+  );
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    der,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const now = Math.floor(Date.now() / 1_000);
+  const encode = (value) => bytesToBase64Url(new TextEncoder().encode(JSON.stringify(value)));
+  const unsigned = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
+    iss: signer.client_email,
+    sub: signer.client_email,
+    aud: FIREBASE_CUSTOM_TOKEN_AUDIENCE,
+    iat: now,
+    exp: now + 5 * 60,
+    uid,
+    claims: { screen: true }
+  })}`;
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    key,
+    new TextEncoder().encode(unsigned)
+  );
+  return `${unsigned}.${bytesToBase64Url(new Uint8Array(signature))}`;
+}
+
+/** The waiting codes. One Durable Object holds them all, so a code can never be used twice. */
+export class ScreenSignIns {
+  constructor(state) {
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    const action = new URL(request.url).pathname.slice(1);
+    const { code, secretHash, uid } = await request.json();
+    const reply = (body, status = 200) => Response.json(body, { status });
+    const now = Date.now();
+
+    if (action === 'start') {
+      const waiting = await this.storage.list();
+      for (const [key, entry] of waiting) {
+        if (entry.expiresAt > now) continue;
+        await this.storage.delete(key);
+        waiting.delete(key);
+      }
+      if (waiting.size >= SCREEN_CODES_MAX) {
+        return reply({ error: 'Too many screens are waiting. Try again in a few minutes.' }, 429);
+      }
+      if (waiting.has(code)) return reply({ error: 'Please ask for a new code' }, 409);
+      await this.storage.put(code, { secretHash, expiresAt: now + SCREEN_CODE_TTL_MS });
+      return reply({ status: 'pending' });
+    }
+
+    const entry = await this.storage.get(code);
+    if (!entry || entry.expiresAt <= now) {
+      return reply({ error: 'This code has expired or does not exist' }, 404);
+    }
+
+    if (action === 'approve') {
+      if (entry.uid) return reply({ error: 'This code was already used' }, 409);
+      await this.storage.put(code, { ...entry, uid });
+      return reply({ status: 'approved' });
+    }
+
+    if (action === 'claim') {
+      // Same answer as an unknown code: nothing to learn by guessing.
+      if (entry.secretHash !== secretHash) {
+        return reply({ error: 'This code has expired or does not exist' }, 404);
+      }
+      if (!entry.uid) return reply({ status: 'pending' });
+      await this.storage.delete(code);
+      return reply({ status: 'approved', uid: entry.uid });
+    }
+
+    return reply({ error: 'Not found' }, 404);
+  }
 }
 
 async function authorizeUser(request, env) {

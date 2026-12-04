@@ -28,13 +28,19 @@ Create a fine-grained GitHub token limited to `platen-0/vibe-cookbook` with:
 - Repository permission: **Contents — Read and write**
 - No organization or account-wide permissions
 
-The Worker requires three encrypted secrets:
+The Worker requires four encrypted secrets:
 
 ```dotenv
 OPENAI_API_KEY=...
 GITHUB_TOKEN=...
 IMAGE_SIGNING_SECRET=...
+FIREBASE_SCREEN_SIGNER=...
 ```
+
+`FIREBASE_SCREEN_SIGNER` is the JSON key of a service account in the `vibe-cookbook` project,
+used only to sign in shared screens (see below). Give that service account **no roles**: signing
+needs none. The key can still sign in as any Levashel user, so keep it only in Cloudflare. If it
+ever leaks, delete the key in Google Cloud; screens then can't connect until there is a new one.
 
 Generate `IMAGE_SIGNING_SECRET` with a cryptographically secure random generator (for example,
 `openssl rand -base64 32`). Do not put any secret value in `import-config.js`,
@@ -48,7 +54,7 @@ Generate `IMAGE_SIGNING_SECRET` with a cryptographically secure random generator
    cp worker/.dev.vars.example worker/.dev.vars
    ```
 
-2. Add the three local secret values to `worker/.dev.vars`. This file is ignored by Git.
+2. Add the four local secret values to `worker/.dev.vars`. This file is ignored by Git.
 3. Start the Worker:
 
    ```bash
@@ -78,7 +84,7 @@ npm test
    npx wrangler@latest login
    ```
 
-2. Create a temporary ignored file such as `worker/.env.production` containing the three
+2. Create a temporary ignored file such as `worker/.env.production` containing the four
    secrets shown above.
 3. Upload the code and encrypted secrets together:
 
@@ -102,6 +108,25 @@ npm test
    pre-commit hook also cache-busts `import-config.js`.
 7. Delete `worker/.env.production` after the secrets have been uploaded. Cloudflare retains
    them as encrypted Worker secrets.
+
+## Signing in a shared screen
+
+`levashel.com/?screen=1` is for a shared screen at home (the kitchen photo frame, see the
+ReKindle project). Google refuses to sign in inside embedded browsers, so the screen shows an
+8-character code; a signed-in person types it on their phone under **My account → Connect a
+screen**, and the screen signs in as them.
+
+- A code lasts 10 minutes and works once. The code alone is not enough to collect the sign-in:
+  that also needs a random secret only that screen has.
+- People can only approve for their own account, and a screen can't approve another screen.
+- The screen stays signed in until someone signs out on it. If it is lost, revoke that person's
+  sessions in Firebase (this signs them out everywhere).
+- Waiting codes live in the `ScreenSignIns` Durable Object. Tests:
+  `worker/test/screen-sign-in.test.js`.
+
+That screen's browser is Chrome 106, which has no `color-mix()`. `old-browser-colors.js` fills it
+in there and does nothing in newer browsers. After changing `scripts/pre-commit`, copy it to
+`.git/hooks/` again.
 
 ## Social media behavior
 

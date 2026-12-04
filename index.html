@@ -57,7 +57,8 @@
           crossorigin="anonymous"></script>
   <!-- Firebase Storage removed - requires paid plan -->
 
-  <link rel="stylesheet" href="styles.css?v=0b40e8d6">
+  <link rel="stylesheet" href="styles.css?v=3998a356">
+  <script src="old-browser-colors.js?v=30836b66"></script>
 </head>
 <body>
   <div class="app-container">
@@ -633,6 +634,25 @@
               <div class="account-invitation-list" id="account-invitation-list"></div>
             </section>
 
+            <section class="account-section" id="connect-screen-section">
+              <button type="button" class="account-access-entry" id="connect-screen-toggle" aria-expanded="false" aria-controls="connect-screen-form">
+                <span>
+                  <strong data-feedback-copy="connectScreen">חיבור מסך</strong>
+                  <small data-feedback-copy="connectScreenHint">פתיחת הספר שלך על מסך משותף בבית</small>
+                </span>
+                <span aria-hidden="true">＋</span>
+              </button>
+              <form id="connect-screen-form" hidden>
+                <p class="field-hint" data-feedback-copy="connectScreenWarning">מקלידים רק קוד שמופיע עכשיו על מסך שלך. כל מי שנמצא ליד המסך יוכל לראות ולערוך את המתכונים שלך. ההתנתקות היא מהמסך עצמו.</p>
+                <div class="form-group">
+                  <label for="connect-screen-code" data-feedback-copy="connectScreenCode">הקוד שעל המסך</label>
+                  <input type="text" id="connect-screen-code" dir="ltr" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="connect-screen-send" data-feedback-copy="connectScreenAction">חיבור המסך לחשבון שלי</button>
+                <p id="connect-screen-status" role="status" aria-live="polite"></p>
+              </form>
+            </section>
+
             <section class="account-section">
               <button type="button" class="account-access-entry" id="feedback-toggle" aria-expanded="false" aria-controls="feedback-form">
                 <span>
@@ -653,6 +673,20 @@
 
             <button class="btn btn-secondary account-signout" id="signout-btn">התנתקות</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sign-in on a shared screen, approved from a phone -->
+    <div class="modal" id="screen-signin-modal" role="dialog" aria-modal="true" aria-labelledby="screen-signin-title">
+      <div class="modal-content screen-signin-content">
+        <button class="modal-close" id="screen-signin-close" aria-label="סגירה">&times;</button>
+        <div class="modal-body">
+          <h2 class="modal-title" id="screen-signin-title" data-feedback-copy="screenTitle">חיבור הספר למסך הזה</h2>
+          <p class="modal-subtitle" data-feedback-copy="screenSteps">בטלפון: פותחים את levashel.com, נכנסים לאזור האישי, בוחרים "חיבור מסך" ומקלידים את הקוד:</p>
+          <div class="screen-signin-code" id="screen-signin-code" dir="ltr"></div>
+          <p class="screen-signin-status" id="screen-signin-status" role="status" aria-live="polite"></p>
+          <button type="button" class="btn btn-primary" id="screen-signin-retry" data-feedback-copy="screenNewCode" hidden>קוד חדש</button>
         </div>
       </div>
     </div>
@@ -985,6 +1019,6 @@
   <script src="import-config.js?v=dc2de91e"></script>
   <script src="cooking-workspace-core.js?v=0ae85342"></script>
   <script src="cookbook-v2-core.js?v=e96c2d89"></script>
-  <script src="app.js?v=3e7b8864"></script>
+  <script src="app.js?v=ad7d87e1"></script>
 </body>
 </html>

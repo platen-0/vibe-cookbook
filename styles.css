@@ -5720,6 +5720,7 @@ html[dir="rtl"] .public-intro-action svg {
   min-width: 20px;
   padding: 3px 6px;
   border-radius: var(--radius-full);
+  background: rgba(128, 120, 110, 0.12); /* browsers without color-mix() */
   background: color-mix(in srgb, currentColor 8%, transparent);
   color: inherit;
   font: 700 0.68rem/1 var(--font-body);
@@ -6232,15 +6233,18 @@ html[dir="rtl"] .public-intro-action svg {
   padding-top: 14px;
 }
 
-#feedback-form {
+#feedback-form,
+#connect-screen-form {
   padding-block-start: 16px;
 }
 
-#feedback-form .form-group {
+#feedback-form .form-group,
+#connect-screen-form .form-group {
   margin-bottom: 12px;
 }
 
-#feedback-status:not(:empty) {
+#feedback-status:not(:empty),
+#connect-screen-status:not(:empty) {
   margin-top: 10px;
   color: var(--text-secondary);
 }
@@ -6968,4 +6972,35 @@ html.dark-mode .generation-review-actions .generation-apply:hover {
     padding: 9px 13px;
     font-size: 0.78rem;
   }
+}
+
+/* Signing in a shared screen with a code */
+#connect-screen-code {
+  font-size: 1.3rem;
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.screen-signin-content {
+  max-width: 760px;
+  text-align: center;
+}
+
+.screen-signin-content .modal-body {
+  padding-top: 8px;
+}
+
+.screen-signin-content .modal-subtitle,
+.screen-signin-status {
+  font-size: 1.25rem;
+}
+
+.screen-signin-code {
+  min-height: 1.5em;
+  margin: 12px 0 20px;
+  color: var(--text-color);
+  font: 700 clamp(2.4rem, 9vw, 5.5rem)/1.4 var(--font-body);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
 }

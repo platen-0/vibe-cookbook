@@ -1,2 +1,3 @@
 OPENAI_API_KEY=replace-with-a-project-api-key
 GITHUB_TOKEN=replace-with-a-fine-grained-token-with-contents-write
+FIREBASE_SCREEN_SIGNER=replace-with-the-screen-signer-service-account-json

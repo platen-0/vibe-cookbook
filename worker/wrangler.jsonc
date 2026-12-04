@@ -23,6 +23,11 @@
       "id": "7bcc238db5fa44f188399a458d8a0d43"
     }
   ],
+  // The codes shared screens are waiting on (see "Signing in a shared screen" in src/index.js).
+  "durable_objects": {
+    "bindings": [{ "name": "SCREEN_SIGN_INS", "class_name": "ScreenSignIns" }]
+  },
+  "migrations": [{ "tag": "screen-sign-ins-v1", "new_sqlite_classes": ["ScreenSignIns"] }],
   "ratelimits": [
     {
       "name": "IMPORT_RATE_LIMITER",
@@ -37,7 +42,8 @@
     "required": [
       "OPENAI_API_KEY",
       "GITHUB_TOKEN",
-      "IMAGE_SIGNING_SECRET"
+      "IMAGE_SIGNING_SECRET",
+      "FIREBASE_SCREEN_SIGNER"
     ]
   }
 }
